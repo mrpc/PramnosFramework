@@ -209,9 +209,9 @@ final class Todos
             $who  = $by > 0 ? self::nameOf($by) : '';
             $what = self::short((string) $item['title']);
             if (isset($row['closed_at']) && $item['closed_at'] === null) {
-                self::tell($item, $from, sprintf(t('%s closed: %s'), $who, $what) . ($note !== '' ? ' — ' . $note : ''));
+                self::tell($item, $from, sprintf(t('%s closed: %s'), $who, $what) . ($note !== '' ? ' — ' . $note : ''), TodoNotification::CLOSED);
             } elseif ($note !== '') {
-                self::tell($item, $from, sprintf(t('%s on %s: %s'), $who, $what, $note));
+                self::tell($item, $from, sprintf(t('%s on %s: %s'), $who, $what, $note), TodoNotification::COMMENTED);
             }
         }
     }
@@ -417,7 +417,7 @@ final class Todos
                 continue;
             }
             $said = sprintf(t('Reminder: %s'), self::short($item['title']));
-            self::tell($item, $person, $said);
+            self::tell($item, $person, $said, TodoNotification::REMINDER);
             if (self::offers('chat') && \Pramnos\Conversations\Conversations::installed()) {
                 try {
                     $where = self::url($item, $person);
@@ -462,7 +462,7 @@ final class Todos
                 continue;
             }
             $said = sprintf($item['due_at'] < $now ? t('Overdue: %s') : t('Due today: %s'), self::short($item['title']));
-            self::tell($item, (int) $item['assigned_to'], $said);
+            self::tell($item, (int) $item['assigned_to'], $said, TodoNotification::DUE);
             $told++;
         }
 
@@ -781,21 +781,22 @@ final class Todos
         $from = $by > 0 ? self::nameOf($by) : '';
         $said = $from !== '' ? sprintf(t('A to-do for you · from %s: %s'), $from, self::short((string) $item['title']))
             : sprintf(t('A to-do for you: %s'), self::short((string) $item['title']));
-        self::tell($item, $to, $said);
+        self::tell($item, $to, $said, TodoNotification::ASSIGNED);
     }
 
     /**
      * One notice to one person, in the bell and by push. A person not told is logged, not raised:
-     * the act that told them has happened.
+     * the act that told them has happened. `$kind` is {@see TodoNotification}'s (FW-596), so an
+     * application can switch one of the five off on its own, rather than all of them at once.
      *
      * @param array<string, mixed> $item
      */
-    private static function tell(array $item, int $person, string $said): void
+    private static function tell(array $item, int $person, string $said, string $kind): void
     {
         try {
             $user = new \Pramnos\User\User($person);
             if ((int) ($user->userid ?? 0) === $person) {
-                $user->notify(new TodoNotification((int) $item['id'], $said, self::url($item, $person)));
+                $user->notify(new TodoNotification((int) $item['id'], $said, self::url($item, $person), $kind));
             }
         } catch (\Throwable $e) {
             \Pramnos\Logs\Logger::log('todos: ' . ($item['id'] ?? '?') . ': ' . $person . ' not told: ' . $e->getMessage(), 'todos');

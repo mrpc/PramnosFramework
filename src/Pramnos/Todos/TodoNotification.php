@@ -10,11 +10,39 @@ use Pramnos\Notification\NotificationInterface;
  * A to-do told to a person ({@see Todos}): given to them, its reminder, or due today — in the
  * bell, and as a push where they have one, an item's push replacing its last. About `todo:ID`, so
  * closing or deleting the item settles it, and in the `todos` group, so seeing the list settles them all.
+ *
+ * `$kind` (FW-596) is one of {@see ASSIGNED}, {@see REMINDER}, {@see DUE}, {@see CLOSED},
+ * {@see COMMENTED} — which of the five {@see Todos::tell()} sent this one, so an application that
+ * wants its own switch for each, rather than the one `TodoNotification::class` bundles them all
+ * under, declares `TodoNotification::class . ':' . $kind` as its own `notifications.types` entry
+ * ({@see \Pramnos\Notification\Preferences::allows()}); one that does not stays on the bare class
+ * name, exactly as before.
  */
 final class TodoNotification implements NotificationInterface
 {
-    public function __construct(public readonly int $todoId, public readonly string $message, public readonly string $url = '')
+    /** Given to somebody. */
+    public const ASSIGNED = 'assigned';
+
+    /** Its reminder came due. */
+    public const REMINDER = 'reminder';
+
+    /** It is due today, or overdue. */
+    public const DUE = 'due';
+
+    /** Somebody else closed it. */
+    public const CLOSED = 'closed';
+
+    /** Somebody else left a note on it. */
+    public const COMMENTED = 'commented';
+
+    public function __construct(public readonly int $todoId, public readonly string $message, public readonly string $url = '', public readonly string $kind = '')
     {
+    }
+
+    /** Its kind — {@see Preferences::allows()} asks this before falling back to the bare class name. */
+    public function kind(): string
+    {
+        return $this->kind;
     }
 
     /** @return list<string> */

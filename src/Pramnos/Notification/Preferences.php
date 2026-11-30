@@ -118,14 +118,21 @@ final class Preferences
         return is_array($off) ? array_values(array_intersect(array_map('strval', $off), array_keys(self::types()))) : [];
     }
 
-    /** Whether a notification is to be sent to a person: a declared type they turned off is not. */
+    /**
+     * Whether a notification is to be sent to a person: a declared type they turned off is not —
+     * asked first by `ClassName:kind`, where the notification has a `kind()` (FW-596) and
+     * something turned exactly that off, so a project that only ever declared the bare class name
+     * keeps its one switch for all of it.
+     */
     public static function allows(mixed $notifiable, object $notification): bool
     {
         if (!is_object($notifiable) || (int) ($notifiable->userid ?? 0) < 1) {
             return true;
         }
+        $off  = self::off($notifiable);
+        $kind = method_exists($notification, 'kind') ? (string) $notification->kind() : '';
 
-        return !in_array($notification::class, self::off($notifiable), true);
+        return !($kind !== '' && in_array($notification::class . ':' . $kind, $off, true)) && !in_array($notification::class, $off, true);
     }
 
     /** Turn a declared type on or off for a person. False for a type not declared. */

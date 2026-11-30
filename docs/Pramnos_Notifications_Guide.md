@@ -760,6 +760,15 @@ people understand:
 
 - **A type turned off** is not sent to that person at all, by any channel (`Notifier` asks
   `Preferences::allows()` first). A type the application did not declare is always sent.
+- **One class, several switches (FW-596).** A notification that answers several occasions — a
+  to-do given, its reminder, closed, say — but is still one PHP class, declares an optional
+  `kind(): string` of its own (`TodoNotification` does, one of `ASSIGNED`/`REMINDER`/`DUE`/
+  `CLOSED`/`COMMENTED`). `allows()` then asks first by `ClassName:kind` (`'types'` declares
+  `\Pramnos\Todos\TodoNotification::class . ':' . TodoNotification::REMINDER` instead of the bare
+  class name) before falling back to the class name alone — so a project that wants a switch for
+  just one occasion gets one, and a project that only ever declared the bare class name, as
+  before this existed, sees no difference: nothing of its own ever matches a kind it never
+  declared.
 - **Reading what is in sight** is each person's own choice, off until they make it. With it on,
   the bell reads what stays in sight of the open list for `read_on_view` milliseconds. A bell
   given `readOnView` itself uses that instead.

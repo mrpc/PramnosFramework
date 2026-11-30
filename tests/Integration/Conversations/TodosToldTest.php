@@ -193,6 +193,35 @@ class TodosToldTest extends TestCase
     }
 
     /**
+     * FW-596: the five notices carry their own kind ({@see TodoNotification}'s `ASSIGNED`,
+     * `REMINDER`, `DUE`, `CLOSED`, `COMMENTED`) — a project that declares only the reminder's own
+     * `TodoNotification::class . ':' . TodoNotification::REMINDER` as a type can turn that one off
+     * alone: the bell still rings for being given one, closing it, due today.
+     */
+    #[DataProvider('databases')]
+    public function testEachKindCanBeTurnedOffOnItsOwn(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — maria turns her reminders off; nothing else of Todos is declared
+        $this->ready($type, $host, $port, $user);
+        [$eleni, $maria] = [$this->ids['eleni'], $this->ids['maria']];
+        Application::getInstance()->applicationInfo['notifications']['types'] = [
+            TodoNotification::class . ':' . TodoNotification::REMINDER => 'A reminder came due',
+        ];
+        \Pramnos\Notification\Preferences::set(new \Pramnos\User\User($maria), TodoNotification::class . ':' . TodoNotification::REMINDER, false);
+        $now = time();
+
+        // Act
+        Todos::add(['title' => 'Call back', 'assigned_to' => $maria, 'remind_at' => $now - 30], $maria);
+        Todos::add(['title' => 'Send the invoice', 'assigned_to' => $maria], $eleni);
+        Todos::remind($now);
+
+        // Assert
+        $bell = array_column($this->bell($maria), 'message');
+        $this->assertNotContains('Reminder: Call back', $bell, 'her reminders are off');
+        $this->assertContains('A to-do for you · from Ελένη Σ.: Send the invoice', $bell, 'given to her: a different kind, still on');
+    }
+
+    /**
      * `todos.chat => false` (FW-524): an application with its own todos↔chat integration gets no
      * line from this one on top of it — the bell still rings, {@see Todos::offers()} is what
      * decides, the same check {@see \Pramnos\Conversations\Chat} already makes.

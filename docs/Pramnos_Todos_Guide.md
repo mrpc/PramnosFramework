@@ -142,6 +142,14 @@ It runs:
 - **Settled.** A notice is about its item (`todo:ID`): closing or deleting the item settles it in
   every bell. `Todos::seen($viewer)` settles a person's to-do notices; a screen showing the list
   calls it.
+- **Each of the five on its own (FW-596).** All five notices above are one `TodoNotification`, so
+  declaring `TodoNotification::class` in `notifications.types` turns them all off together. The
+  notification also carries which one it is — `TodoNotification::ASSIGNED`, `::REMINDER`, `::DUE`,
+  `::CLOSED`, `::COMMENTED` — read back by `kind()`. An application that wants its own switch for
+  one declares `TodoNotification::class . ':' . TodoNotification::REMINDER` (say) as its own
+  `notifications.types` entry instead of the bare class name, and gets a checkbox of its own for
+  just that one (`Preferences::allows()` asks the composite key first); an application that
+  declares only the bare class name, as before, sees no difference at all.
 - **Handed over:** kind `assigned`, as when an artifact is assigned to someone from the Ask, or
   one's own item given to somebody else. Whoever handed the item over is told when its assignee
   closes it. They are also told of a

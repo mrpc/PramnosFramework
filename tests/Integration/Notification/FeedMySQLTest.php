@@ -28,6 +28,7 @@ use Pramnos\Notification\Feed;
 #[CoversClass(\Pramnos\Notification\FeedApi::class)]
 #[CoversClass(\Pramnos\Html\NotificationBell::class)]
 #[CoversClass(\Pramnos\Console\Commands\NotificationsPrune::class)]
+#[CoversClass(\Pramnos\Notification\Preferences::class)]
 class FeedMySQLTest extends TestCase
 {
     protected const ME = 990001;
@@ -735,6 +736,58 @@ class FeedMySQLTest extends TestCase
         $this->assertStringContainsString('name="readOnView" value="1" checked', $form);
         $this->assertSame([true, true], [$answer['types'][0]['on'], $answer['readOnView']], 'the endpoint reads them');
         $this->assertSame(403, $refused, 'a change without the page\'s token');
+    }
+
+    /**
+     * FW-596: a notification with a `kind()` is asked first by its own `ClassName:kind` — turning
+     * exactly that off leaves its other kinds sent, and leaves a project that only ever declared the
+     * bare class name seeing no difference at all: nothing of its own ever matches a kind nobody
+     * declared.
+     */
+    public function testAKindOfANotificationCanBeTurnedOffOnItsOwn(): void
+    {
+        // Arrange — two kinds of the one class declared separately; the bare class name not declared
+        $kinded = new class ('assigned') implements \Pramnos\Notification\NotificationInterface {
+            public function __construct(private readonly string $theKind)
+            {
+            }
+
+            /** No channel: only its type matters here. */
+            public function via(mixed $notifiable): array
+            {
+                return [];
+            }
+
+            /** Which of its kinds this one is. */
+            public function kind(): string
+            {
+                return $this->theKind;
+            }
+        };
+        $class = get_class($kinded);
+        $other = new $class('due');
+        Application::getInstance()->applicationInfo['notifications']['types'] = [
+            $class . ':assigned' => 'Assigned to me', $class . ':due' => 'Due today',
+        ];
+        $plain = (object) ['userid' => self::ME];
+
+        // Act
+        \Pramnos\Notification\Preferences::set($plain, $class . ':assigned', false);
+        $assignedOff = \Pramnos\Notification\Preferences::allows($plain, $kinded);
+        $dueStillOn  = \Pramnos\Notification\Preferences::allows($plain, $other);
+        $bareOnly    = new class implements \Pramnos\Notification\NotificationInterface {
+            /** No channel. */
+            public function via(mixed $notifiable): array
+            {
+                return [];
+            }
+        };
+        $neverAsked = \Pramnos\Notification\Preferences::allows($plain, $bareOnly);
+
+        // Assert
+        $this->assertFalse($assignedOff, 'turned off by its own kind, not the bare class name');
+        $this->assertTrue($dueStillOn, 'a different kind of the same class: untouched');
+        $this->assertTrue($neverAsked, 'no kind(), no declared type: always sent, as before');
     }
 
     /**
