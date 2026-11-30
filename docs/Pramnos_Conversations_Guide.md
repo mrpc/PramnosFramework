@@ -1143,11 +1143,17 @@ What the placeholder is swapped for depends on how the request ends:
 `MessageItem.svelte` hides a pending or failed message's own actions (reactions, reply, edit,
 delete, pin) at once — there is no real message id yet for them to act on — but waits a second
 before showing the word "Sending…" itself, so an answer that comes back well under that reads as
-instant rather than a flicker on and off. The word (or "Not sent." with its retry) sits in the
-message's own header, beside its time, rather than on a line of its own — a line that only
-sometimes exists would otherwise shift the message's height when it appeared and disappeared.
-Because of that, `timeline()` never marks a pending or failed message `continued`, even when the
-same writer's block would otherwise swallow it: it always gets its own header to put the word in.
+instant rather than a flicker on and off.
+
+**`timeline()`'s `continued` never looks at `pending`/`failed`.** It is read once the message
+exists and never changes for it again — settling turns `pending` off without `continued` moving,
+so nothing about the message's grouping flips the instant the server answers. The word itself
+(or "Not sent." with its retry) is drawn in two different places depending on where it has room:
+beside the time, in the message's own header, when the message has one (`!continued`); below its
+content, on a line of its own, when it does not (a message grouped under the previous one, which
+draws no header at all). Either way the word appears and disappears exactly once, on its own
+account, never because `continued` changed under it.
+
 That header draws its writer's name from `message.author` — a real message gets it from the
 server (`Messages::present()`), but a pending one has not reached the server yet, so
 `pendingMessage()` is given it directly: `Composer.svelte` already knows who is sending, from its

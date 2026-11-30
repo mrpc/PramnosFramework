@@ -83,11 +83,11 @@ export function timeline(messages, lastReadId, me) {
             marked = true;
             previous = null;
         }
-        // A pending or failed message needs its own header to show "Sending…"/"Not sent", so it is
-        // never drawn as a continuation, even when the same writer's within the block's own window.
+        // Never keyed on `pending`/`failed`: those turn themselves off once the server answers,
+        // and a message whose `continued` changed with them would visibly reflow — its own header,
+        // avatar and name flashing in, then gone — the moment it was no longer pending.
         const continued = previous !== null && previous.authorId === message.authorId && previous.authorType === message.authorType
-            && message.authorType === 'user' && !message.card && message.at - previous.at < RUN_SECONDS
-            && !message.pending && !message.failed;
+            && message.authorType === 'user' && !message.card && message.at - previous.at < RUN_SECONDS;
         items.push({ type: 'message', key: 'm' + message.id, message, continued });
         previous = message;
     }
