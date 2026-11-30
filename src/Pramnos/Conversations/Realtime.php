@@ -12,7 +12,7 @@ use Pramnos\Broadcasting\Auth\ChannelRegistry;
  * | channel                         | events                                                     |
  * |---------------------------------|------------------------------------------------------------|
  * | `private-conversation.{id}`     | `message.posted`, `message.edited`, `message.deleted`, `message.reacted`, `message.pinned` — and `client-typing`, which browsers whisper to each other |
- * | each member's own (`private-users.{id}`) | `conversation.activity`: a message in one of their conversations — a reply also sent to it marked `broadcast` — whether it mentions them, and `notify`: the client to show a notification (the one they were last active in) or `all`; `conversation.read`: what they have read there moved — read, or marked unread — with what is left; `thread.read`: what they have read in one thread moved (FW-498), separately — a conversation's own read point moves with its top-level messages, never a reply; `conversation.draft`: their draft somewhere changed; `activity.seen`: they saw their activity |
+ * | each member's own (`private-users.{id}`) | `conversation.activity`: a message in one of their conversations — a reply also sent to it marked `broadcast` — whether it mentions them, a short plain-text `preview` of it (FW-594), and `notify`: the client to show a notification (the one they were last active in) or `all`; `conversation.read`: what they have read there moved — read, or marked unread — with what is left; `thread.read`: what they have read in one thread moved (FW-498), separately — a conversation's own read point moves with its top-level messages, never a reply; `conversation.draft`: their draft somewhere changed; `activity.seen`: they saw their activity |
  * | `presence-chat`                 | who of the team is connected                               |
  *
  * A message is written first and told second, so a browser that missed a telling asks for what came
@@ -54,8 +54,9 @@ final class Realtime
      * whether it mentions them.
      *
      * @param array<int, string> $mentioned The people it mentions, with how
+     * @param string|null        $preview   Its first words, as text (FW-594) — null for none (deleted, or the application left it out)
      */
-    public static function posted(int $messageId, array $mentioned): void
+    public static function posted(int $messageId, array $mentioned, ?string $preview = null): void
     {
         $message = Messages::present(array_values(array_filter([Messages::get($messageId)])))[0] ?? null;
         if ($message === null) {
@@ -68,7 +69,7 @@ final class Realtime
         foreach ($others as $person) {
             self::tell(self::userChannel($person), 'conversation.activity', ['conversationId' => $message['conversationId'],
                 'messageId' => $messageId, 'threadRootId' => $message['threadRootId'], 'broadcast' => $message['broadcast'], 'authorId' => $message['authorId'],
-                'mention' => isset($mentioned[$person]), 'notify' => $targets[$person] ?? 'all']);
+                'mention' => isset($mentioned[$person]), 'notify' => $targets[$person] ?? 'all', 'preview' => $preview]);
         }
     }
 

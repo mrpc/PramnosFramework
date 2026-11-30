@@ -25,8 +25,16 @@ namespace Pramnos\Conversations;
  *     'groups'           => ['sales' => fn (): array => Staff::ids('sales'), 'admins' => [2, 7]],
  *     'quiet'            => fn (array $ids): array => Status::paused($ids), // of these, who is not told now
  *     'handles_may'      => ['everyone' => 97, 'channel' => fn (object $user, array $conversation): bool => …],
+ *     'keywords'         => fn (string $body, array $members): array => Keywords::matching($body, $members),
  * ],
  * ```
+ *
+ * `keywords` lets the application tell who a message's plain words reach, beside `<@id>` and a
+ * handle — the reader's own watched words, kept on its side (FW-594). Given a body and its
+ * conversation's members, it answers who matched, each counted exactly as a mention ({@see
+ * Messages::mention()}): in `conversation.activity`'s `mention` flag, the bell and push, and —
+ * since a keyword is personal, not broad like `@channel` — a muted conversation still tells them
+ * ({@see Notify::recipients()}).
  *
  * `handles_may` says who may use a handle — `here`, `channel`, `everyone`, `group:<name>`, or
  * `groups` for every group: a usertype floor, or a callable given the writer's account and the
@@ -105,6 +113,26 @@ final class Handles
         $asleep = People::inactive(array_keys($people));
 
         return array_diff_key($people, $asleep);
+    }
+
+    /**
+     * Who a body's keywords tell, each kept as `keyword` — the application's `conversations.keywords`
+     * hook, given the body and its conversation's members; never the writer, nor somebody inactive,
+     * as a handle already excludes (FW-594).
+     *
+     * @return array<int, string>
+     */
+    public static function keywords(int $conversationId, ?int $author, string $body): array
+    {
+        $hook = self::config('keywords');
+        if (!is_callable($hook)) {
+            return [];
+        }
+        $members = array_values(array_diff(Conversations::members($conversationId), array_filter([$author])));
+        $matched = array_values(array_unique(array_filter(array_map('intval', (array) $hook($body, $members)), static fn (int $id): bool => in_array($id, $members, true))));
+        $asleep  = People::inactive($matched);
+
+        return array_fill_keys(array_values(array_diff($matched, array_keys($asleep))), 'keyword');
     }
 
     /** How many people a body's handles would tell — for a composer to ask before it sends to many. */

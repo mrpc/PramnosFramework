@@ -273,7 +273,7 @@ final class Messages
             return $id;
         }
         $mentioned = self::mention($id, $conversationId, $author, $body, $at);
-        Realtime::posted($id, $mentioned);
+        Realtime::posted($id, $mentioned, self::previewText($body));
         \Pramnos\Event\Event::dispatch(new MessagePosted($id, $conversationId, $author, $thread));
         foreach ($mentioned as $person => $kind) {
             \Pramnos\Event\Event::dispatch(new MentionReceived($id, $person, $kind));
@@ -697,9 +697,11 @@ final class Messages
     }
 
     /**
-     * Record who a message mentions: `<@id>` of its members, and the people its handles tell
-     * ({@see Handles}: `@here`, `@channel`, `@everyone`, a group). `@channel` is one row for all the
-     * members, as `@all` was; the others a row for each person they told, since they tell some.
+     * Record who a message mentions: `<@id>` of its members, the people its handles tell
+     * ({@see Handles}: `@here`, `@channel`, `@everyone`, a group), and whoever its plain words match
+     * one of their own watched keywords ({@see Handles::keywords()}, FW-594). `@channel` is one row
+     * for all the members, as `@all` was; the others a row for each person they told, since they
+     * tell some.
      *
      * @return array<int, string> The people mentioned, with how
      */
@@ -714,6 +716,7 @@ final class Messages
             }
         }
         $people += Handles::audience($conversationId, $author, $body);
+        $people += Handles::keywords($conversationId, $author, $body);
         $table   = static fn () => Conversations::db()->queryBuilder()->table('chat.conversation_mentions');
         $used    = Handles::permitted($conversationId, $author, $body);
         if (in_array('channel', $used, true) || (in_array(Handles::EVERYONE, $used, true) && !Handles::isGeneral($conversationId))) {
@@ -772,6 +775,17 @@ final class Messages
         $text = trim((string) preg_replace('/\s+/u', ' ', str_replace(['**', '__', '`', '~~'], '', $text)));
 
         return mb_strlen($text) > $length ? mb_substr($text, 0, $length - 1) . '…' : $text;
+    }
+
+    /**
+     * A just-posted message's own preview, for `conversation.activity`'s `preview` field (FW-594) —
+     * its mentions resolved to names, as {@see plain()} already does for a thread's root.
+     */
+    private static function previewText(string $body): string
+    {
+        preg_match_all('/<@(\d+)>/', $body, $m);
+
+        return self::plain($body, People::names(array_map('intval', $m[1])));
     }
 
     /**

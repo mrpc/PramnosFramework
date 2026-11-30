@@ -72,6 +72,8 @@ class RealtimeTest extends TestCase
         $this->assertSame('γεια <span class="pf-conv-mention" data-user="' . $maria . '">@Μαρία Κ.</span>', strip_tags($recorded[0]['payload']['html'], '<span>'),
             'as a reader sees it');
         $this->assertSame([true, false], [$recorded[1]['payload']['mention'], $recorded[2]['payload']['mention']], 'maria is mentioned, nikos not');
+        $this->assertSame('γεια @Μαρία Κ.', $recorded[1]['payload']['preview'], 'FW-594: its first words, mentions by name, same on both their channels');
+        $this->assertSame($recorded[1]['payload']['preview'], $recorded[2]['payload']['preview']);
         $this->assertSame(':wave:', $recorded[4]['payload']['reactions'][0]['emoji']);
         $this->assertTrue($recorded[5]['payload']['pinned']);
         $this->assertSame('', $recorded[6]['payload']['html']);

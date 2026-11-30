@@ -332,6 +332,21 @@ message's handles would tell (`Handles::reach()`), and each conversation's messa
 the `handles` its composer offers the reader — `@everyone` in the general conversation alone, and
 only the handles the reader may use (`Handles::offered($id, $reader)`).
 
+**Keywords** let the application mention somebody by their own watched words, not a `<@id>` or a
+handle (`conversations.keywords`, FW-594):
+
+```php
+'conversations' => [
+    'keywords' => fn (string $body, array $members): array => Keywords::matching($body, $members),
+],
+```
+
+Given a message's body and its conversation's members (the writer already out), the hook answers
+who matched — their own words are the application's to keep, the framework only asks and acts on
+the answer. A match is mentioned exactly as `<@id>` is: a mention row of its own (`kind: keyword`),
+the `mention` flag on `conversation.activity`, the bell and a push — and, since it is personal and
+not broad like `@channel`, a **muted** conversation still tells them.
+
 **A mention by name counts for members only**: somebody not in the conversation is shown by name but is
 not told. To reach a person from a system post, join them first — with `notify` set to
 `mentions`, so the channel's other messages do not reach them:
@@ -942,7 +957,7 @@ Slack does:
 | why | who |
 |---|---|
 | `direct` | every member of a direct or group conversation |
-| `mention` | whoever it names with `<@id>`, or a handle tells (`@here`, `@channel`, …) |
+| `mention` | whoever it names with `<@id>`, a matched keyword (`conversations.keywords`, FW-594), or a handle tells (`@here`, `@channel`, …) |
 | `thread` | a reply: whoever wrote the thread's first message or replied in it |
 | `message` | anything else in the conversation, to members whose setting is `all` |
 
@@ -950,7 +965,8 @@ Each member's setting for the conversation decides (`Conversations::notify()`, `
 `none` nothing, `mentions` everything but `message`, `all` everything. A member starts with `all`
 in a direct, group or bot conversation and `mentions` in any other, as Slack does; somebody who
 leaves and comes back keeps what they had. A **muted** conversation
-notifies only who it names with `<@id>`. Its writer is never notified, and nor is anybody the
+notifies only who it names with `<@id>` or a matched keyword — a broad handle (`@channel`, a
+group) stays silent there. Its writer is never notified, and nor is anybody the
 application's `quiet` hook says is paused now.
 
 The notifications go out **in the queue** (`conversation_notify`, answered by the worker without
@@ -1181,8 +1197,17 @@ A message is written first and told second, through Broadcasting:
 | `private-conversation.{id}` | `message.posted`, `message.edited`, `message.deleted`, `message.reacted`, `message.pinned`, `message.unfurled` (its link previews read, or one taken off) — each with the message as a reader sees it (name, HTML, reactions, files, link previews) |
 | `private-conversation.{id}` | `canvas.changed` `{conversationId, canvasId, what, by}`: one of its canvases was created, saved, locked, unlocked or deleted ([Tabs and canvases](#tabs-and-canvases)) |
 | `private-conversation.{id}` | `assistant.thinking` `{thread, name, until}` when the analyst begins on a question there — `thread` null for the conversation itself — and `assistant.done` `{thread}` when it has finished, answered or not: the server says it, since a worker cannot whisper |
-| each member's own (`private-users.{id}`, or `broadcasting.notifications_channel`) | `conversation.activity`: a message in one of their conversations — its ids, its writer, whether it mentions them — for a sidebar's unread and a window that opens; `conversation.read`: what they have read there moved — read on another page, or marked unread — `{conversationId, lastReadId, unread, mentions}`; `thread.read` `{conversationId, rootId, lastReadId}`: what they have read in one thread moved (FW-498), separately — a conversation's own read point moves with its top-level messages, never a reply; `conversation.changed` `{conversationId, mergedFrom}`: who is in it changed under them (`claimFormer()`); `conversation.draft` `{conversationId, thread, body, updatedAt}`: their draft there changed, on another device; `todo.changed` `{id, deleted}`: one of their to-dos was added, changed or deleted ([To-dos](Pramnos_Todos_Guide.md#in-the-conversations)); `activity.seen` `{seenAt}`: they saw their activity on another device |
+| each member's own (`private-users.{id}`, or `broadcasting.notifications_channel`) | `conversation.activity`: a message in one of their conversations — its ids, its writer, whether it mentions them, a short plain-text `preview` of it (FW-594) — for a sidebar's unread and a window that opens; `conversation.read`: what they have read there moved — read on another page, or marked unread — `{conversationId, lastReadId, unread, mentions}`; `thread.read` `{conversationId, rootId, lastReadId}`: what they have read in one thread moved (FW-498), separately — a conversation's own read point moves with its top-level messages, never a reply; `conversation.changed` `{conversationId, mergedFrom}`: who is in it changed under them (`claimFormer()`); `conversation.draft` `{conversationId, thread, body, updatedAt}`: their draft there changed, on another device; `todo.changed` `{id, deleted}`: one of their to-dos was added, changed or deleted ([To-dos](Pramnos_Todos_Guide.md#in-the-conversations)); `activity.seen` `{seenAt}`: they saw their activity on another device |
 | `presence-chat` | who of the team is connected, with their name |
+
+**`preview`** (FW-594) is the message's own first words, mentions resolved to names — the same
+text a thread's reply-preview already shows (`Messages::plain()`), truncated the same way. It is
+the only place the client can show a desktop notification's body, or let a reader's own keywords
+match, for a conversation it is not the open one: `message.posted` carries the full message, but a
+browser only listens to it for the conversation it has open — `conversation.activity`, on the
+reader's own channel, is told for every conversation they are in. There is no privacy toggle in
+the framework for it; an application that wants one reads `preview` and shows or keeps it
+client-side.
 
 For the conversations to be live, three things have to hold; each fails silently when it does not:
 

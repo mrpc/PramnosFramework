@@ -211,6 +211,41 @@ class HandlesTest extends TestCase
         $this->assertSame(['here', 'channel', 'everyone', 'sales'], $offered[2], 'no reader: all of them');
     }
 
+    /**
+     * `conversations.keywords` matches a body against the reader's own watched words, on the
+     * application's side; whoever it returns is mentioned exactly as `<@id>` is — a row of its own,
+     * kind `keyword` — but only a member, never the writer, and never somebody inactive, as a handle
+     * already keeps out (FW-594).
+     */
+    #[DataProvider('databases')]
+    public function testKeywordsTellLikeAMention(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — the hook "matches" maria and nikos always, and tasos, who is not in the channel
+        $this->boot($type, $host, $port, $user);
+        [$eleni, $maria, $nikos] = [$this->ids['eleni'], $this->ids['maria'], $this->ids['nikos']];
+        $asked = [];
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30, 'inactive_after_days' => 30,
+            'keywords' => function (string $body, array $members) use (&$asked, $maria, $nikos): array {
+                $asked[] = [$body, $members];
+
+                return [$maria, $nikos, 999999];
+            }];
+        $channel = Conversations::create('channel', 'ops', [$maria, $nikos], $eleni);
+        $long    = time() - 400 * 86400;
+        $this->db->queryBuilder()->table('users')->where('userid', $nikos)->update(['lastlogin' => $long, 'regdate' => $long]);
+
+        // Act
+        $id = Messages::post($channel, $eleni, 'ο production server έπεσε');
+        Application::getInstance()->applicationInfo['conversations']['keywords'] = null;
+        $withoutHook = Messages::post($channel, $eleni, 'απλό μήνυμα');
+
+        // Assert
+        $this->assertSame([$maria], $this->mentioned($id), 'maria matched and active; nikos inactive; 999999 not a member');
+        $this->assertSame([[$maria, 'keyword']], $this->rows($id), 'a row of its own, as a handle\'s');
+        $this->assertSame(['ο production server έπεσε', [$maria, $nikos]], $asked[0], 'asked with the body and the conversation\'s members, the writer already out');
+        $this->assertSame([], $this->mentioned($withoutHook), 'no hook configured: nothing matched');
+    }
+
     /** Who a message's mention events told. @return list<int> */
     private function mentioned(int $message): array
     {

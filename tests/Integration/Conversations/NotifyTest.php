@@ -149,6 +149,31 @@ class NotifyTest extends TestCase
     }
 
     /**
+     * FW-594: a keyword match is personal, as `<@id>` is — it still tells someone in a muted
+     * conversation, unlike a broad handle (`@channel`), which stays silent there.
+     */
+    #[DataProvider('databases')]
+    public function testAKeywordMatchPiercesAMute(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — maria mutes ops; the hook "matches" her on any body
+        $this->boot($type, $host, $port, $user);
+        [$eleni, $maria, $nikos] = [$this->ids['eleni'], $this->ids['maria'], $this->ids['nikos']];
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30,
+            'keywords' => static fn (string $body, array $members): array => [$maria]];
+        $ops = Conversations::create('channel', 'ops', [$maria, $nikos], $eleni);
+        Conversations::mute($ops, $maria);
+
+        // Act
+        $named   = $this->recipients(Messages::post($ops, $eleni, 'πλαίσιο'));
+        Application::getInstance()->applicationInfo['conversations']['keywords'] = null;
+        $withoutHook = $this->recipients(Messages::post($ops, $eleni, 'πλαίσιο πάλι'));
+
+        // Assert
+        $this->assertSame([$maria => 'mention'], $named, 'the keyword still tells her, muted or not');
+        $this->assertSame([], $withoutHook, 'no hook configured: nothing matched, she stays muted');
+    }
+
+    /**
      * The application's `quiet` hook pauses somebody: they are not told, and the message's writer
      * sees them as paused; "Notify anyway" tells them once, past the pause — only by the writer,
      * only somebody it addressed and paused.

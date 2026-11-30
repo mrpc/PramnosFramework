@@ -16,7 +16,8 @@ namespace Pramnos\Conversations;
  *
  * Each member's own setting for the conversation decides ({@see Conversations::notify()}): `none`
  * nothing, `mentions` all but `message`, `all` everything; a muted conversation tells only who it
- * names with `<@id>`. Never its writer, and nobody the application's `quiet` hook pauses
+ * names with `<@id>` or a matched keyword ({@see Handles::keywords()}) — a broad handle (`@channel`,
+ * a group) stays silent there. Never its writer, and nobody the application's `quiet` hook pauses
  * ({@see Handles::paused()}) — its writer may still {@see nudge()} one of those it addressed, once.
  *
  * The notifications go out in the queue ({@see NotifyTask}): a message to a channel of fifty
@@ -70,7 +71,8 @@ final class Notify
         $thread  = $message['threadRootId'] === null ? [] : self::threadPeople($message['threadRootId']);
         // A reply only in its thread is not news to the rest of the conversation.
         $inStream = $message['threadRootId'] === null || $message['broadcast'];
-        $named    = self::named($message['body']);
+        // Keyword matches are personal, as `<@id>` is — a muted conversation still tells them, unlike a broad handle.
+        $named    = array_unique(array_merge(self::named($message['body']), array_keys(array_filter($mentioned, static fn (string $kind): bool => $kind === 'keyword'))));
         $out      = [];
         foreach (self::settings($message['conversationId']) as $person => [$notify, $muted]) {
             if ($person === $message['authorId'] || $notify === 'none') {
