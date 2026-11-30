@@ -1148,6 +1148,11 @@ message's own header, beside its time, rather than on a line of its own — a li
 sometimes exists would otherwise shift the message's height when it appeared and disappeared.
 Because of that, `timeline()` never marks a pending or failed message `continued`, even when the
 same writer's block would otherwise swallow it: it always gets its own header to put the word in.
+That header draws its writer's name from `message.author` — a real message gets it from the
+server (`Messages::present()`), but a pending one has not reached the server yet, so
+`pendingMessage()` is given it directly: `Composer.svelte` already knows who is sending, from its
+own `members` list (`members.find((p) => p.id === me)?.name`), and carries it along rather than
+leaving the header to fall back to `#id` for the one frame before the real message arrives.
 
 `resources/js/conversations/logic.js`'s `pendingMessage()` and `failPending()` are the two pure
 functions behind this — the placeholder's shape, and marking one failed — tested without a DOM in

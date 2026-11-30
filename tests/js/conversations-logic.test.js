@@ -82,9 +82,9 @@ test('a pending or failed message is never drawn as a continuation — it needs 
     // Arrange — the same writer, seconds apart, would otherwise read as one continued block
     const { timeline, pendingMessage, failPending } = await load();
     const at = new Date(2026, 9, 21, 10, 0).getTime() / 1000;
-    const pending = pendingMessage('pending:a', 'hello', 7, 12, null, []);
+    const pending = pendingMessage('pending:a', 'hello', 7, 'Μαρία', 12, null, []);
     pending.at = at + 5;
-    const failedMsg = failPending([pendingMessage('pending:b', 'again', 7, 12, null, [])], 'pending:b')[0];
+    const failedMsg = failPending([pendingMessage('pending:b', 'again', 7, 'Μαρία', 12, null, [])], 'pending:b')[0];
     failedMsg.at = at + 10;
     const messages = [message(1, 7, at), pending, failedMsg];
 
@@ -658,7 +658,7 @@ test('a pending message carries its own client id, not one the server could ever
     const { pendingMessage } = await load();
 
     // Act
-    const message = pendingMessage('pending:abc', 'hello <@9>', 5, 12, null, [{ id: 3, name: 'cat.png', size: 100 }]);
+    const message = pendingMessage('pending:abc', 'hello <@9>', 5, 'Γιώργος', 12, null, [{ id: 3, name: 'cat.png', size: 100 }]);
 
     // Assert
     assert.equal(message.id, 'pending:abc');
@@ -666,6 +666,7 @@ test('a pending message carries its own client id, not one the server could ever
     assert.equal(message.pending, true);
     assert.equal(message.failed, false);
     assert.equal(message.authorId, 5);
+    assert.equal(message.author, 'Γιώργος', 'its own name, not left for the "#id" fallback to show while it is pending');
     assert.equal(message.conversationId, 12);
     assert.equal(message.threadRootId, null);
     assert.equal(message.deletedAt, null, 'not deleted: shown, not skipped by timeline()');
@@ -676,7 +677,7 @@ test('a pending message carries its own client id, not one the server could ever
 test('a pending message that could not be sent is kept, marked failed, not pending any more', async () => {
     // Arrange
     const { pendingMessage, failPending } = await load();
-    const list = [pendingMessage('pending:a', 'one', 5, 12, null, []), pendingMessage('pending:b', 'two', 5, 12, null, [])];
+    const list = [pendingMessage('pending:a', 'one', 5, 'Γιώργος', 12, null, []), pendingMessage('pending:b', 'two', 5, 'Γιώργος', 12, null, [])];
 
     // Act
     const after = failPending(list, 'pending:a');

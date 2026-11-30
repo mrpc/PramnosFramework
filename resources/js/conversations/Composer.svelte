@@ -212,7 +212,8 @@
         // `failed` so nothing typed is lost.
         const sentFiles = files.filter((f) => f.id).map((f) => ({ id: f.id, name: f.name, size: f.size }));
         const clientId = 'pending:' + (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2));
-        onpending(pendingMessage(clientId, body, me, conversationId, thread, sentFiles));
+        const myName = members.find((p) => p.id === me)?.name ?? '';
+        onpending(pendingMessage(clientId, body, me, myName, conversationId, thread, sentFiles));
         text = '';
         files = [];
         picked = [];
