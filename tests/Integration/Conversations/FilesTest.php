@@ -37,6 +37,7 @@ class FilesTest extends TestCase
             exec('rm -rf ' . escapeshellarg($this->tree));
         }
         Settings::setSetting(Files::SETTING, 0, false);
+        unset($_SERVER['HTTP_RANGE']);
         $this->probeTearDown();
     }
 
@@ -327,6 +328,88 @@ class FilesTest extends TestCase
         $this->assertStringContainsString('"extension":"rtx"', $logged);
         $this->assertStringContainsString('"mime":"text/plain"', $logged);
         $this->assertStringContainsString('"size":8', $logged);
+    }
+
+    /**
+     * `send()` answers a `Range:` request (FW-590): a middle range as `206` with the right
+     * `Content-Range`/`Content-Length` and exactly those bytes, an open-ended `start-` to the end
+     * of the file, a suffix `-N` as the last N bytes, an unsatisfiable range (past the end) as
+     * `416` with no body, and no `Range:` header at all as the whole file with `Accept-Ranges`
+     * so a browser knows it can ask for one next time — a real video-sized fixture (>1MB), not a
+     * few bytes, so a bug in the chunked copy loop (FW-590's own fix) would not hide behind a
+     * single `fread()` call.
+     */
+    #[DataProvider('databases')]
+    public function testSendHonoursARangeRequest(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — a >1MB fixture so sendRange()'s chunk loop runs more than once.
+        $this->boot($type, $host, $port, $user);
+        $this->tree = sys_get_temp_dir() . '/pfchat-' . bin2hex(random_bytes(4));
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30, 'files_path' => $this->tree, 'max_video_mb' => 10];
+        $eleni   = $this->ids['eleni'];
+        $general = Conversations::create('channel', 'general', [], $eleni);
+        $mp4header = "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom";
+        $bytes   = $mp4header . str_repeat('0123456789abcdef', 150000); // header + 2,400,000 bytes
+        $video   = Files::store($general, $eleni, $this->upload($bytes), 'βίντεο.mp4');
+        $size      = strlen($bytes);
+        $eleniUser = $this->user('eleni');
+        $send = function () use ($video, $eleniUser): array {
+            ob_start();
+            $sent = Files::send($video, $eleniUser);
+            return [$sent, (string) ob_get_clean(), http_response_code()];
+        };
+
+        // Act — middle range
+        $_SERVER['HTTP_RANGE'] = 'bytes=1000000-1999999';
+        [$middleSent, $middleBody, $middleStatus] = $send();
+        // xdebug_get_headers() only captures anything when xdebug.mode includes 'develop';
+        // ./dockertest --nocoverage runs with it off, where the function exists but always
+        // returns [] — see DocumentRobotsTest for the same guard. http_response_code() (asserted
+        // below) and the body itself are the checks that hold in every mode.
+        $middleRange = function_exists('xdebug_get_headers')
+            ? array_filter(xdebug_get_headers(), static fn ($h) => str_starts_with($h, 'Content-Range:')) : [];
+        header_remove();
+
+        // Act — open-ended, to the end
+        $_SERVER['HTTP_RANGE'] = 'bytes=' . ($size - 10) . '-';
+        [$tailSent, $tailBody] = $send();
+        header_remove();
+
+        // Act — suffix: the last 10 bytes
+        $_SERVER['HTTP_RANGE'] = 'bytes=-10';
+        [$suffixSent, $suffixBody] = $send();
+        header_remove();
+
+        // Act — unsatisfiable: past the end of the file
+        $_SERVER['HTTP_RANGE'] = 'bytes=' . ($size + 1000) . '-' . ($size + 1010);
+        [$beyondSent, $beyondBody, $beyondStatus] = $send();
+        header_remove();
+
+        // Act — no Range header at all: the whole file
+        unset($_SERVER['HTTP_RANGE']);
+        [$wholeSent, $wholeBody] = $send();
+        $wholeAcceptsRanges = function_exists('xdebug_get_headers')
+            ? array_filter(xdebug_get_headers(), static fn ($h) => str_starts_with($h, 'Accept-Ranges:')) : [];
+
+        // Assert
+        $this->assertTrue($middleSent);
+        $this->assertSame(206, $middleStatus);
+        $this->assertSame(substr($bytes, 1000000, 1000000), $middleBody, 'exactly the requested 1,000,000 bytes');
+        if ($middleRange !== []) {
+            $this->assertSame(['Content-Range: bytes 1000000-1999999/' . $size], array_values($middleRange));
+        }
+        $this->assertTrue($tailSent);
+        $this->assertSame(substr($bytes, $size - 10), $tailBody, 'open-ended: from start to the end of the file');
+        $this->assertTrue($suffixSent);
+        $this->assertSame(substr($bytes, -10), $suffixBody, 'a suffix range: the last N bytes');
+        $this->assertTrue($beyondSent, 'answered (416), not a 404 — the file exists, the range does not');
+        $this->assertSame('', $beyondBody, 'no body for an unsatisfiable range');
+        $this->assertSame(416, $beyondStatus);
+        $this->assertTrue($wholeSent);
+        $this->assertSame($bytes, $wholeBody, 'no Range header: the whole file, same as before FW-590');
+        if (function_exists('xdebug_get_headers') && xdebug_get_headers() !== []) {
+            $this->assertNotEmpty($wholeAcceptsRanges, 'Accept-Ranges is sent even without a Range request');
+        }
     }
 
     /**

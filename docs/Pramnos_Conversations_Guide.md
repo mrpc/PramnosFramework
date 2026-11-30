@@ -909,7 +909,11 @@ every image's thumbnail again (`Files::rebuildThumbnails()`).
 
 **Sending** is never a public link: `Files::send()` checks that the person reads the file's
 conversation, then sends its own type and name, `inline` for an image or a PDF and as an attachment
-otherwise, with `X-Content-Type-Options: nosniff`.
+otherwise, with `X-Content-Type-Options: nosniff`. It honours a `Range:` request header — a
+`<video>` tag seeks and resumes with one — answering `206 Partial Content` with `Content-Range`
+and exactly the requested bytes (open-ended `start-`, a suffix `-N`, or a single `start-end`), or
+`416` for a range past the end of the file; every response, ranged or not, carries
+`Accept-Ranges: bytes`. Without this, each seek or retry re-sent the whole file from the start.
 
 **Removing** a file frees its space and keeps its row: the message still lists it, with `removedAt`
 set, so a reader sees that a file was there and when it went. A file that cannot be written to disk

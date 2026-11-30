@@ -189,9 +189,14 @@ final class Files
         return is_file($path) ? $path : null;
     }
 
+    /** Bytes streamed per `fread()` while answering a `Range:` request — small enough not to spike memory. */
+    private const RANGE_CHUNK_BYTES = 1024 * 1024;
+
     /**
      * Send a file to a reader: its own type, its name, never cached publicly; `inline` for what a
-     * browser shows (an image, a PDF), as an attachment otherwise.
+     * browser shows (an image, a PDF), as an attachment otherwise. Honours a `Range:` request
+     * (FW-590) — a `<video>` tag seeks and buffers with one, and without `206`/`Content-Range` a
+     * browser that wants to seek or resume has no choice but to re-request the whole file.
      *
      * @return bool Whether it was sent; false is a 404
      */
@@ -203,16 +208,85 @@ final class Files
         }
         $file   = (array) self::get($id);
         $inline = str_starts_with($file['mime'], 'image/') || $file['mime'] === 'application/pdf';
+        $size   = (int) filesize($path);
+        $range  = self::parseRange((string) ($_SERVER['HTTP_RANGE'] ?? ''), $size);
         if (!headers_sent()) {
             header('Content-Type: ' . ($thumbnail && $file['thumbPath'] !== null ? (str_ends_with($file['thumbPath'], '.png') ? 'image/png' : 'image/jpeg') : $file['mime']));
-            header('Content-Length: ' . (string) filesize($path));
             header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode($file['name']));
             header('Cache-Control: private, max-age=86400');
             header('X-Content-Type-Options: nosniff');
+            header('Accept-Ranges: bytes');
+            if ($range === false) {
+                http_response_code(416);
+                header('Content-Range: bytes */' . $size);
+
+                return true;
+            }
+            if ($range !== null) {
+                http_response_code(206);
+                header('Content-Range: bytes ' . $range[0] . '-' . $range[1] . '/' . $size);
+                header('Content-Length: ' . (string) ($range[1] - $range[0] + 1));
+            } else {
+                header('Content-Length: ' . (string) $size);
+            }
         }
-        readfile($path);
+        if ($range === false) {
+            return true;
+        }
+        if ($range === null) {
+            readfile($path);
+
+            return true;
+        }
+        self::sendRange($path, $range[0], $range[1]);
 
         return true;
+    }
+
+    /**
+     * A single-range `Range: bytes=...` request against a file of `$size` bytes: `[start, end]`
+     * inclusive, `null` for no (valid) range header — send the whole file — or `false` for a range
+     * that cannot be satisfied (start past the end, or `end < start`) — the caller answers `416`.
+     * A header this does not recognise (missing, malformed, multi-range, a unit other than
+     * `bytes`) is treated the same as none: every browser that cares sends a single `bytes=` range.
+     *
+     * @return array{0: int, 1: int}|false|null
+     */
+    private static function parseRange(string $header, int $size): array|false|null
+    {
+        if ($size <= 0 || !preg_match('/^bytes=(\d*)-(\d*)$/', trim($header), $m) || ($m[1] === '' && $m[2] === '')) {
+            return null;
+        }
+        if ($m[1] === '') {
+            // "-N": the last N bytes.
+            $start = max(0, $size - (int) $m[2]);
+            $end   = $size - 1;
+        } else {
+            $start = (int) $m[1];
+            $end   = $m[2] === '' ? $size - 1 : min($size - 1, (int) $m[2]);
+        }
+
+        return $start > $end || $start >= $size ? false : [$start, $end];
+    }
+
+    /** Stream only `$start`-`$end` (inclusive) of the file at `$path`, in fixed-size chunks. */
+    private static function sendRange(string $path, int $start, int $end): void
+    {
+        $stream = fopen($path, 'rb');
+        if ($stream === false) {
+            return;
+        }
+        fseek($stream, $start);
+        $remaining = $end - $start + 1;
+        while ($remaining > 0 && !feof($stream)) {
+            $chunk = fread($stream, min(self::RANGE_CHUNK_BYTES, $remaining));
+            if ($chunk === false || $chunk === '') {
+                break;
+            }
+            echo $chunk;
+            $remaining -= strlen($chunk);
+        }
+        fclose($stream);
     }
 
     /**
