@@ -10,12 +10,12 @@
     import GifPicker from './GifPicker.svelte';
     import Avatar from './Avatar.svelte';
     import { t } from './t.js';
-    import { mentionsToTokens, wordAt, suggestPeople, fold, size, commandIn, draftOf, keepDraft, suggestEmoji, gifCommand } from './logic.js';
+    import { mentionsToTokens, wordAt, suggestPeople, fold, size, commandIn, draftOf, keepDraft, suggestEmoji, gifCommand, pendingMessage } from './logic.js';
     import { commands, canAsk, assistant, gifProvider } from './extras.js';
 
     let {
         api, conversationId, thread = null, members = [], handles = undefined, me, emoji = {}, customEmoji = {}, maxFileMb = 25, maxVideoMb = 100, placeholder = '',
-        disabled = false, typing = null, onsent = () => {}, onreply = () => {}, onerror = () => {},
+        disabled = false, typing = null, onsent = () => {}, onpending = () => {}, onsettled = () => {}, onfailed = () => {}, onreply = () => {}, onerror = () => {},
     } = $props();
 
     // What was left unsent here comes back, from this browser; a thread's reply is not kept.
@@ -189,10 +189,10 @@
 
             return;
         }
-        sending = true;
         const body = mentionsToTokens(text.trim(), picked);
         // One of the application's commands: run, its answer for the writer alone.
         if (commandIn(body, commands()) && !files.some((f) => f.id)) {
+            sending = true;
             try {
                 const answer = await api.post('command/' + conversationId, { text: body, thread });
                 text = '';
@@ -207,18 +207,22 @@
             }
             return;
         }
+        // Shown and cleared at once, so a slow answer never reads as a delay in sending; the pending
+        // placeholder is reconciled by its own client id once the server answers, or kept and marked
+        // `failed` so nothing typed is lost.
+        const sentFiles = files.filter((f) => f.id).map((f) => ({ id: f.id, name: f.name, size: f.size }));
+        const clientId = 'pending:' + (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2));
+        onpending(pendingMessage(clientId, body, me, conversationId, thread, sentFiles));
+        text = '';
+        files = [];
+        picked = [];
+        queueMicrotask(fit);
         try {
-            const answer = await api.post('post/' + conversationId, { body, thread, files: files.filter((f) => f.id).map((f) => f.id) });
-            text = '';
-            files = [];
-            picked = [];
-            queueMicrotask(fit);
-            onsent(answer.message);
+            const answer = await api.post('post/' + conversationId, { body, thread, files: sentFiles.map((f) => f.id) });
+            onsettled(clientId, answer.message);
         } catch (err) {
+            onfailed(clientId);
             onerror(err.message);
-        } finally {
-            sending = false;
-            box?.focus();
         }
     }
 
@@ -251,6 +255,17 @@
     /** Focus the box when asked (a thread opening, a conversation chosen). */
     export function focus() {
         box?.focus();
+    }
+
+    /** A failed send, put back as if it were being written again — "Retry" on a message that could not be sent. */
+    export function restore(restoredText, restoredPicked, restoredFiles) {
+        text = restoredText;
+        picked = restoredPicked;
+        files = restoredFiles;
+        queueMicrotask(() => {
+            box?.focus();
+            fit();
+        });
     }
 </script>
 

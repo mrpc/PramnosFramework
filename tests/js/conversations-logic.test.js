@@ -635,3 +635,38 @@ test('a conversation is shown by its picture, else by its sign', async () => {
         { text: '3' },
     ]);
 });
+
+test('a pending message carries its own client id, not one the server could ever give a real message', async () => {
+    // Arrange — the composer's optimistic placeholder, before `post/` has answered
+    const { pendingMessage } = await load();
+
+    // Act
+    const message = pendingMessage('pending:abc', 'hello <@9>', 5, 12, null, [{ id: 3, name: 'cat.png', size: 100 }]);
+
+    // Assert
+    assert.equal(message.id, 'pending:abc');
+    assert.equal(typeof message.id, 'string', 'never a number: it must never collide with a real message id');
+    assert.equal(message.pending, true);
+    assert.equal(message.failed, false);
+    assert.equal(message.authorId, 5);
+    assert.equal(message.conversationId, 12);
+    assert.equal(message.threadRootId, null);
+    assert.equal(message.deletedAt, null, 'not deleted: shown, not skipped by timeline()');
+    assert.ok(message.html.includes('hello &lt;@9&gt;'), 'shown escaped — the server has not rendered its markdown yet');
+    assert.deepEqual(message.files, [{ id: 3, name: 'cat.png', size: 100 }]);
+});
+
+test('a pending message that could not be sent is kept, marked failed, not pending any more', async () => {
+    // Arrange
+    const { pendingMessage, failPending } = await load();
+    const list = [pendingMessage('pending:a', 'one', 5, 12, null, []), pendingMessage('pending:b', 'two', 5, 12, null, [])];
+
+    // Act
+    const after = failPending(list, 'pending:a');
+
+    // Assert — only the one named is touched; a server message id never named is left alone
+    assert.equal(after[0].pending, false);
+    assert.equal(after[0].failed, true);
+    assert.equal(after[1].pending, true, 'the other pending message is untouched');
+    assert.equal(failPending(list, 999).every((m) => !m.failed), true, 'an id nothing in the list has changes nothing');
+});

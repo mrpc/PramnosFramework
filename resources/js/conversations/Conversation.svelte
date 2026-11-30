@@ -10,7 +10,7 @@
     import Card from './Card.svelte';
     import Composer from './Composer.svelte';
     import { t, tn, dayLabel, longDate } from './t.js';
-    import { upsert, replace, timeline, typingNow, TYPING_MS, lastSignIn, mayTakeFocus } from './logic.js';
+    import { upsert, replace, timeline, typingNow, TYPING_MS, lastSignIn, mayTakeFocus, failPending, tokensToText } from './logic.js';
     import { assistant, analystState } from './extras.js';
 
     // `openThread`: a thread to open with it — from the sidebar's Threads or Activity.
@@ -32,6 +32,7 @@
     let more = $state(true);
     let list = $state(null);
     let composer = $state(null);
+    let threadComposer = $state(null);
     let thread = $state(null);        // { root, replies }
     let typing = $state({});
     let now = $state(Date.now());
@@ -214,6 +215,47 @@
                 unseen++;
             }
         }
+    }
+
+    /** A message the composer is sending, shown at once, before the server has answered. */
+    function pending(message) {
+        if (message.threadRootId !== null && thread && thread.root.id === message.threadRootId) {
+            thread = { ...thread, replies: upsert(thread.replies, message) };
+
+            return;
+        }
+        messages = upsert(messages, message);
+        if (stick) {
+            tick().then(bottom);
+        }
+    }
+
+    /** The server answered: the pending placeholder is dropped, then the real message arrives as any other. */
+    function settled(clientId, message) {
+        messages = messages.filter((m) => m.id !== clientId);
+        if (thread) {
+            thread = { ...thread, replies: thread.replies.filter((m) => m.id !== clientId) };
+        }
+        arrive(message);
+    }
+
+    /** The server could not be reached: the pending placeholder stays, so nothing typed is lost. */
+    function failed(clientId) {
+        messages = failPending(messages, clientId);
+        if (thread) {
+            thread = { ...thread, replies: failPending(thread.replies, clientId) };
+        }
+    }
+
+    /** A failed send, put back in the composer it came from, to try again. */
+    function retry(message) {
+        const back = tokensToText(message.body, names);
+        const restoredFiles = (message.files || []).map((f) => ({ key: String(f.id), name: f.name, size: f.size, id: f.id, busy: false }));
+        messages = messages.filter((m) => m.id !== message.id);
+        if (thread) {
+            thread = { ...thread, replies: thread.replies.filter((m) => m.id !== message.id) };
+        }
+        (message.threadRootId !== null ? threadComposer : composer)?.restore(back.text, back.picked, restoredFiles);
     }
 
     /** A message changed: edited, deleted, reacted to, pinned. */
@@ -403,7 +445,7 @@
                     <div class="pf-conv-new" role="separator"><span>{t('New messages')}</span></div>
                 {:else}
                     <MessageItem {avatars} message={item.message} continued={item.continued} {me} {names} {api} {emoji} {customEmoji} {online} {moderator}
-                        onreply={openThread} {onerror} saved={saved.includes(item.message.id)} onsave={save} todo={todos.includes(item.message.id)} ontodo={todo} />
+                        onreply={openThread} onretry={retry} {onerror} saved={saved.includes(item.message.id)} onsave={save} todo={todos.includes(item.message.id)} ontodo={todo} />
                 {/if}
             {/each}
             {#each notes as n (n.key)}
@@ -431,7 +473,7 @@
         {#if member}
             <Composer bind:this={composer} {api} conversationId={id} members={members} {handles} {me} {emoji} {customEmoji} {maxFileMb} {maxVideoMb}
                 placeholder={conversation?.slug ? t('Message #%s', conversation.slug) : t('Message %s', title)}
-                disabled={!!conversation?.archivedAt} typing={whisper} onsent={arrive} onreply={note} {onerror} />
+                disabled={!!conversation?.archivedAt} typing={whisper} onsent={arrive} onpending={pending} onsettled={settled} onfailed={failed} onreply={note} {onerror} />
         {:else if conversation}
             <div class="pf-conv-join">
                 <p>{t('You are reading #%s.', conversation.slug)}</p>
@@ -452,13 +494,13 @@
                 <div class="pf-conv-day" role="separator"><span>{tn(replies.length, '%s reply', '%s replies')}</span></div>
                 {#each replies as reply, i (reply.id)}
                     <MessageItem {avatars} message={reply} continued={i > 0 && replies[i - 1].authorId === reply.authorId && reply.at - replies[i - 1].at < 300}
-                        {me} {names} {api} {emoji} {customEmoji} {online} {moderator} inThread {onerror} saved={saved.includes(reply.id)} onsave={save} todo={todos.includes(reply.id)} ontodo={todo} />
+                        {me} {names} {api} {emoji} {customEmoji} {online} {moderator} inThread onretry={retry} {onerror} saved={saved.includes(reply.id)} onsave={save} todo={todos.includes(reply.id)} ontodo={todo} />
                 {/each}
             </div>
             <p class="pf-conv-typing" aria-live="polite">{#if threadTypers.length}{t('%s is typing…', threadTypers[0])}{/if}</p>
             {#if member}
-                <Composer {api} conversationId={id} thread={thread.root.id} members={members} {handles} {me} {emoji} {customEmoji} {maxFileMb} {maxVideoMb}
-                    placeholder={t('Reply…')} typing={whisper} onsent={arrive} onreply={note} {onerror} />
+                <Composer bind:this={threadComposer} {api} conversationId={id} thread={thread.root.id} members={members} {handles} {me} {emoji} {customEmoji} {maxFileMb} {maxVideoMb}
+                    placeholder={t('Reply…')} typing={whisper} onsent={arrive} onpending={pending} onsettled={settled} onfailed={failed} onreply={note} {onerror} />
             {/if}
         </aside>
     {/if}

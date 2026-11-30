@@ -1121,6 +1121,29 @@ message there lets it go. Each change is told on the person's own channel as `co
 show it. A composer saves as its writer types (debounced), and keeps a local copy only as a first
 picture until the server answers; `messages/{id}` gives the conversation's draft back as `draft`.
 
+## Sending a message — shown at once, reconciled after (FW-592)
+
+`Composer.svelte`'s ordinary send (not a `/command` or a GIF) does not wait for `POST post/{id}`
+to answer before showing anything: it puts a placeholder of its own in the list at once, marked
+`pending: true`, under a client-generated id (`pending:` plus a random id — never one `post/`
+could give a real message, so the two can never collide), and clears the box and its files in the
+same moment. A slow answer then reads as the message having gone out immediately, not as the
+composer being stuck.
+
+What the placeholder is swapped for depends on how the request ends:
+
+- **Answered** — the placeholder is dropped and the real message takes its place exactly as any
+  other arriving message does (`message.posted`'s own handling: counted on its thread, scrolled
+  to, marked read). Nothing about it is a special case once the server has answered.
+- **Failed** — the placeholder stays, `pending` turns `false` and `failed` turns `true`, with a
+  retry shown beside it; nothing written is lost. Retrying puts the same text, its mentions, and
+  its already-uploaded files back in the composer that sent it (`Composer.svelte`'s `restore()`),
+  as if being written again.
+
+`resources/js/conversations/logic.js`'s `pendingMessage()` and `failPending()` are the two pure
+functions behind this — the placeholder's shape, and marking one failed — tested without a DOM in
+`tests/js/conversations-logic.test.js`, the same way `upsert()`/`replace()` are.
+
 ## Live: what browsers are told
 
 A message is written first and told second, through Broadcasting:

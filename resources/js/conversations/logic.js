@@ -99,6 +99,47 @@ export function dayKey(unix) {
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 }
 
+/** Text as HTML text, for a pending message's own preview — the server has not rendered it yet. */
+function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+/**
+ * A message not yet confirmed by the server, shown at once while `post/` is still in flight. Its
+ * own id — `clientId`, never a number, so it can never collide with one the server gives a real
+ * message — is how the real message, once it comes back, is told which placeholder it replaces.
+ *
+ * @param {string} clientId
+ * @param {string} body
+ * @param {number} me
+ * @param {number} conversationId
+ * @param {number|null} threadRootId
+ * @param {Array<{id: number, name: string, size: number}>} files
+ * @returns {object}
+ */
+export function pendingMessage(clientId, body, me, conversationId, threadRootId, files) {
+    return {
+        id: clientId,
+        pending: true,
+        failed: false,
+        body,
+        html: '<p>' + escapeHtml(body) + '</p>',
+        authorId: me,
+        authorType: 'user',
+        at: Math.floor(Date.now() / 1000),
+        conversationId,
+        threadRootId,
+        card: null,
+        deletedAt: null,
+        files,
+    };
+}
+
+/** A pending message that could not be sent — kept visible as `failed`, not removed, so nothing typed is lost. */
+export function failPending(list, clientId) {
+    return list.map((m) => (m.id === clientId ? { ...m, pending: false, failed: true } : m));
+}
+
 /**
  * What the composer sends: each `@Name` the writer picked from the list written as `<@id>`, the
  * form a mention is kept in, so a name can change without the message changing.

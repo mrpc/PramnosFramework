@@ -14,7 +14,7 @@
 
     let {
         message, continued = false, me, names = {}, avatars = {}, api, emoji = {}, customEmoji = {}, moderator = false, inThread = false,
-        online = {}, onreply = null, onerror = () => {}, saved = false, onsave = null, todo = false, ontodo = null,
+        online = {}, onreply = null, onretry = null, onerror = () => {}, saved = false, onsave = null, todo = false, ontodo = null,
     } = $props();
 
     // "Remind me about this": the presets, the server's keys.
@@ -39,6 +39,9 @@
 
     const mine = $derived(message.authorType === 'user' && message.authorId === me);
     const deleted = $derived(message.deletedAt !== null);
+    // Still being sent, or not sent at all — a client-side id of its own, not one the server gave it.
+    const pending = $derived(message.pending === true);
+    const failed = $derived(message.failed === true);
     // A system message is signed by what sent it: the card's `from`, its source (`jira` → Jira), or "System".
     const writer = $derived(message.authorType === 'user' ? (message.author || '#' + message.authorId)
         : message.card?.from === 'Ask' ? assistant().name : message.card?.from || (message.source ? message.source.charAt(0).toUpperCase() + message.source.slice(1) : t('System message')));
@@ -250,9 +253,16 @@
                 {#if message.lastReplyAt}<span class="pf-conv-replies-last">{t('last at %s', clock(message.lastReplyAt))}</span>{/if}
             </button>
         {/if}
+        {#if pending}
+            <p class="pf-conv-msg-status">{t('Sending…')}</p>
+        {:else if failed}
+            <p class="pf-conv-msg-status pf-conv-msg-status-failed">
+                {t('Not sent.')} <button type="button" class="pf-conv-msg-retry" onclick={() => onretry?.(message)}>{t('Retry')}</button>
+            </p>
+        {/if}
     </div>
 
-    {#if !deleted && !editing}
+    {#if !deleted && !editing && !pending && !failed}
         <div class="pf-conv-msg-actions" role="toolbar" aria-label={t('Message actions')}>
             <button type="button" title={t('Add a reaction')} aria-label={t('Add a reaction')} data-pf-emoji-toggle onclick={(e) => { pickAt = e.currentTarget; picking = !picking; }}>☺</button>
             {#if !inThread && message.threadRootId === null && onreply}
