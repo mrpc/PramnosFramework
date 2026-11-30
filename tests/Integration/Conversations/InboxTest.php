@@ -164,6 +164,48 @@ class InboxTest extends TestCase
     }
 
     /**
+     * FW-595: off by default, `conversations.activity_dms_and_all_posts` adds every other message
+     * of a dm/group (`kind: 'dm'`) and of a channel where the reader's own `notify` is `'all'`
+     * (`kind: 'channel'`) — never twice over a mention or a reply already there, never her own, and
+     * never a channel she merely reads as `mentions`.
+     */
+    #[DataProvider('databases')]
+    public function testDmsAndAllPostsAreActivityWhenAskedFor(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — maria in a dm with eleni, and in two channels: one eleni reads as 'all', one as 'mentions'
+        $this->boot($type, $host, $port, $user);
+        [$eleni, $maria] = [$this->ids['eleni'], $this->ids['maria']];
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30];
+        $dm  = Conversations::create('dm', null, [$maria], $eleni);
+        $all = Conversations::create('channel', 'ops', [$maria], $eleni);
+        $few = Conversations::create('channel', 'random', [$maria], $eleni);
+        Conversations::notify($all, $eleni, 'all');
+        $dmPlain  = Messages::post($dm, $maria, 'Καλημέρα');
+        $allPlain = Messages::post($all, $maria, 'Νέα');
+        $named    = Messages::post($all, $maria, '<@' . $eleni . '> δες το');
+        $fewPlain = Messages::post($few, $maria, 'Εδώ μόνο αν με αναφέρουν');
+        Messages::post($dm, $eleni, 'δική μου');
+
+        // Act
+        $off = Inbox::activity($eleni);
+        Application::getInstance()->applicationInfo['conversations']['activity_dms_and_all_posts'] = true;
+        $on  = Inbox::activity($eleni);
+        $kindOf = [];
+        foreach ($on as $item) {
+            $kindOf[$item['message']['id']] = $item['kind'];
+        }
+
+        // Assert
+        $this->assertSame([['kind' => 'mention', 'id' => $named]], array_map(static fn (array $a): array => ['kind' => $a['kind'], 'id' => $a['message']['id']], $off),
+            'off by default: only the mention, as always');
+        $this->assertSame('dm', $kindOf[$dmPlain] ?? null, 'a plain dm message');
+        $this->assertSame('channel', $kindOf[$allPlain] ?? null, 'a plain message where she reads everything');
+        $this->assertSame('mention', $kindOf[$named] ?? null, 'already a mention: not told twice as a channel entry');
+        $this->assertArrayNotHasKey($fewPlain, $kindOf, 'she only reads mentions there: not activity');
+        $this->assertCount(3, $on, 'the mention, the dm message, and the all-channel plain message');
+    }
+
+    /**
      * When somebody last saw their activity is kept on the server (FW-489), so every device agrees:
      * what came since is unseen, for a badge; seeing it clears the count; a later moment never
      * moves back; nothing seen yet, everything is unseen.

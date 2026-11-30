@@ -391,6 +391,18 @@ the bell and the to-do list are where it is told. The sidebar's own per-conversa
 reason — a reminder already counted as due in the to-do list should not also inflate the chat
 badge. The message is still there, in its conversation, to be read; it is only never "unread".
 
+**Every message in a dm, or a channel read as `'all'`, as activity** — as Slack's "What to show
+in Activity" also has two checkboxes beside mentions/reactions/replies (FW-595). Off by default:
+
+```php
+'conversations' => ['activity_dms_and_all_posts' => true],
+```
+
+On, `activity` adds every other message of a dm or group conversation (`kind: 'dm'`) and of a
+channel where the reader's own `notify` is `'all'` (`kind: 'channel'`) — a reply also sent to the
+conversation counts, a reply kept to its thread does not, the same as `unreads`'s own stream
+(`Messages::inStream()`). A message already there as a mention or a reply is not told twice.
+
 ## Posting from the application — in place of a chat webhook
 
 `SystemPost::post()` takes what a chat webhook takes — a channel, the text, attachments — so code
@@ -1430,7 +1442,7 @@ described by its docblock, and it answers as it is, with its own `me()`:
 | `conversations` | GET | — | `{me, conversations, browse, people, avatars}`: one's own with unread, mentions and a `title`, the open ones to join, the names of the people in direct and group ones |
 | `messages/{id}` | GET | `before`, `after`, `thread`, `around`, `limit` | `{conversation, handles, members, messages, pinned, saved, draft}` — `saved`, which of these messages the reader kept; `draft`, what the reader has begun writing there (in `thread`, when asked for one); with `around` (a message id) the stream around it and `around: {messageId, threadRootId}`, `older`, `newer` — none of the three when the message is no anchor, and the newest are shown |
 | `threads` | GET | — | `{threads}`: the threads one takes part in, newest reply first — `{root, latest, replies, newReplies}` |
-| `activity` | GET | — | `{activity, seenAt, unseen}`: mentions of one, reactions to what one wrote, replies in one's threads — `{kind, at, message, by, byName, emoji}` — with when one last saw them, kept on the server, and how many came since that one has not read (`unseen`): a mention or a reply read in its conversation, past one's read point there, is not counted; a reaction counts past that same read point too (`readat`, below) rather than only until the activity is seen. The list itself shows all of them |
+| `activity` | GET | — | `{activity, seenAt, unseen}`: mentions of one, reactions to what one wrote, replies in one's threads — `{kind, at, message, by, byName, emoji}` — with `conversations.activity_dms_and_all_posts` on (FW-595, off by default) also every other message of a dm/group (`kind: 'dm'`) and of a channel read as `'all'` (`kind: 'channel'`) — with when one last saw them, kept on the server, and how many came since that one has not read (`unseen`): a mention or a reply read in its conversation, past one's read point there, is not counted; a reaction counts past that same read point too (`readat`, below) rather than only until the activity is seen. The list itself shows all of them |
 | `activityseen` | POST | `at` (now by default) | `{ok, seenAt}`: one saw their activity — every device's badge clears (`activity.seen` on their own channel); never moved back |
 | `unreads` | GET | — | `{unreads, activityUnseen}`: every unread message, conversation by conversation, but those of the quiet sources; and how much of one's activity is unseen and unread, for its badge (`Inbox::unseenActivity()`, as `activity`'s `unseen`): fetch it again on `conversation.read` |
 | `sent` | GET | — | `{messages}`: what one wrote, newest first |

@@ -61,8 +61,11 @@ final class Inbox
 
     /**
      * What happened to somebody, newest first: messages that mention them, `@all` or `@online`
-     * where they are; reactions to what they wrote; replies in the threads they take part in. Their
-     * own doing is left out, and so are the messages of the quiet sources ({@see quietSources()}).
+     * where they are; reactions to what they wrote; replies in the threads they take part in — and,
+     * with `conversations.activity_dms_and_all_posts` on (FW-595, off by default), every other
+     * message in a dm/group (`kind: 'dm'`) or in a channel where their own `notify` is `'all'`
+     * (`kind: 'channel'`), as Slack's "What to show in Activity" also counts those two. Their own
+     * doing is left out, and so are the messages of the quiet sources ({@see quietSources()}).
      *
      * @return list<array{kind: string, at: int, message: array<string, mixed>, by: ?int, emoji: ?string, byName: ?string}>
      */
@@ -95,6 +98,11 @@ final class Inbox
                 ->whereNull('deletedat')->where(self::others($person))->orderBy('created_at', 'desc')->orderBy('messageid', 'desc')->limit($limit)->getAllOrFail() as $row) {
                 // A reply that mentions them is told once, as the mention.
                 $items['m' . $row['messageid']] ??= ['kind' => 'reply', 'at' => 0, 'id' => (int) $row['messageid'], 'by' => null, 'emoji' => null];
+            }
+        }
+        if ((bool) (Conversations::settings()['activity_dms_and_all_posts'] ?? false)) {
+            foreach (self::plainActivity($person, $mine, $limit) as $key => $item) {
+                $items[$key] ??= $item;
             }
         }
         $quiet = self::quietSources();
@@ -294,6 +302,37 @@ final class Inbox
         }
 
         return array_map('intval', array_column($query->orderBy('savedat', 'desc')->orderBy('messageid', 'desc')->limit(self::LIMIT * 4)->getAllOrFail(), 'messageid'));
+    }
+
+    /**
+     * Every other message in a dm/group, or in a channel where their own `notify` is `'all'`
+     * (FW-595) — `conversations.activity_dms_and_all_posts`'s two kinds, keyed as `mention`/`reply`
+     * already are, so {@see activity()} only fills in what a mention or a reply did not already
+     * cover.
+     *
+     * @param list<int> $mine
+     * @return array<string, array{kind: string, at: int, id: int, by: null, emoji: null}>
+     */
+    private static function plainActivity(int $person, array $mine, int $limit): array
+    {
+        $db   = Conversations::db();
+        $dm   = array_map('intval', array_column($db->queryBuilder()->table('chat.conversations')->select(['conversationid'])
+            ->whereIn('conversationid', $mine)->whereIn('kind', ['dm', 'group'])->getAllOrFail(), 'conversationid'));
+        $told = array_map('intval', array_column($db->queryBuilder()->table('chat.conversation_members')->select(['conversationid'])
+            ->whereIn('conversationid', $mine)->where('participantid', $person)->where('notify', 'all')->getAllOrFail(), 'conversationid'));
+        $channel = array_values(array_diff($told, $dm));
+        if ($dm === [] && $channel === []) {
+            return [];
+        }
+        $kindOf = array_fill_keys($dm, 'dm') + array_fill_keys($channel, 'channel');
+        $out = [];
+        foreach (Messages::inStream(self::messages())->select(['messageid', 'conversationid'])
+            ->whereIn('conversationid', [...$dm, ...$channel])->whereNull('deletedat')->where(self::others($person))
+            ->orderBy('created_at', 'desc')->orderBy('messageid', 'desc')->limit($limit)->getAllOrFail() as $row) {
+            $out['m' . $row['messageid']] = ['kind' => $kindOf[(int) $row['conversationid']], 'at' => 0, 'id' => (int) $row['messageid'], 'by' => null, 'emoji' => null];
+        }
+
+        return $out;
     }
 
     /**
