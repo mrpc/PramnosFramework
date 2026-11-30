@@ -1140,6 +1140,11 @@ What the placeholder is swapped for depends on how the request ends:
   its already-uploaded files back in the composer that sent it (`Composer.svelte`'s `restore()`),
   as if being written again.
 
+`MessageItem.svelte` hides a pending or failed message's own actions (reactions, reply, edit,
+delete, pin) at once — there is no real message id yet for them to act on — but waits half a
+second before showing the word "Sending…" itself, so an answer that comes back well under that
+reads as instant rather than a flicker on and off.
+
 `resources/js/conversations/logic.js`'s `pendingMessage()` and `failPending()` are the two pure
 functions behind this — the placeholder's shape, and marking one failed — tested without a DOM in
 `tests/js/conversations-logic.test.js`, the same way `upsert()`/`replace()` are.

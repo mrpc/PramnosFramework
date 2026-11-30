@@ -42,6 +42,20 @@
     // Still being sent, or not sent at all — a client-side id of its own, not one the server gave it.
     const pending = $derived(message.pending === true);
     const failed = $derived(message.failed === true);
+    // "Sending…" waits a moment, so an answer that comes back in well under a second reads as
+    // instant rather than a flicker; the actions stay hidden at once regardless (pending is real
+    // immediately, only the word is held back).
+    let showSending = $state(false);
+    $effect(() => {
+        if (!pending) {
+            showSending = false;
+
+            return;
+        }
+        const timer = setTimeout(() => (showSending = true), 500);
+
+        return () => clearTimeout(timer);
+    });
     // A system message is signed by what sent it: the card's `from`, its source (`jira` → Jira), or "System".
     const writer = $derived(message.authorType === 'user' ? (message.author || '#' + message.authorId)
         : message.card?.from === 'Ask' ? assistant().name : message.card?.from || (message.source ? message.source.charAt(0).toUpperCase() + message.source.slice(1) : t('System message')));
@@ -254,7 +268,7 @@
             </button>
         {/if}
         {#if pending}
-            <p class="pf-conv-msg-status">{t('Sending…')}</p>
+            {#if showSending}<p class="pf-conv-msg-status">{t('Sending…')}</p>{/if}
         {:else if failed}
             <p class="pf-conv-msg-status pf-conv-msg-status-failed">
                 {t('Not sent.')} <button type="button" class="pf-conv-msg-retry" onclick={() => onretry?.(message)}>{t('Retry')}</button>
