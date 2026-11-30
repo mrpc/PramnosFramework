@@ -1141,9 +1141,13 @@ What the placeholder is swapped for depends on how the request ends:
   as if being written again.
 
 `MessageItem.svelte` hides a pending or failed message's own actions (reactions, reply, edit,
-delete, pin) at once — there is no real message id yet for them to act on — but waits half a
-second before showing the word "Sending…" itself, so an answer that comes back well under that
-reads as instant rather than a flicker on and off.
+delete, pin) at once — there is no real message id yet for them to act on — but waits a second
+before showing the word "Sending…" itself, so an answer that comes back well under that reads as
+instant rather than a flicker on and off. The word (or "Not sent." with its retry) sits in the
+message's own header, beside its time, rather than on a line of its own — a line that only
+sometimes exists would otherwise shift the message's height when it appeared and disappeared.
+Because of that, `timeline()` never marks a pending or failed message `continued`, even when the
+same writer's block would otherwise swallow it: it always gets its own header to put the word in.
 
 `resources/js/conversations/logic.js`'s `pendingMessage()` and `failPending()` are the two pure
 functions behind this — the placeholder's shape, and marking one failed — tested without a DOM in

@@ -52,7 +52,7 @@
 
             return;
         }
-        const timer = setTimeout(() => (showSending = true), 500);
+        const timer = setTimeout(() => (showSending = true), 1000);
 
         return () => clearTimeout(timer);
     });
@@ -177,6 +177,13 @@
                 {#if message.card?.former}<span class="pf-conv-msg-badge">{t('Former member')}</span>{/if}
                 <time class="pf-conv-msg-time">{clock(message.at)}</time>
                 {#if message.pinned}<span class="pf-conv-msg-badge">📌 {t('Pinned message')}</span>{/if}
+                {#if pending}
+                    {#if showSending}<span class="pf-conv-msg-status">{t('Sending…')}</span>{/if}
+                {:else if failed}
+                    <span class="pf-conv-msg-status pf-conv-msg-status-failed">
+                        {t('Not sent.')} <button type="button" class="pf-conv-msg-retry" onclick={() => onretry?.(message)}>{t('Retry')}</button>
+                    </span>
+                {/if}
             </header>
         {/if}
 
@@ -266,13 +273,6 @@
                 <span class="pf-conv-replies-count">{tn(message.replyCount, '%s reply', '%s replies')}</span>
                 {#if message.lastReplyAt}<span class="pf-conv-replies-last">{t('last at %s', clock(message.lastReplyAt))}</span>{/if}
             </button>
-        {/if}
-        {#if pending}
-            {#if showSending}<p class="pf-conv-msg-status">{t('Sending…')}</p>{/if}
-        {:else if failed}
-            <p class="pf-conv-msg-status pf-conv-msg-status-failed">
-                {t('Not sent.')} <button type="button" class="pf-conv-msg-retry" onclick={() => onretry?.(message)}>{t('Retry')}</button>
-            </p>
         {/if}
     </div>
 

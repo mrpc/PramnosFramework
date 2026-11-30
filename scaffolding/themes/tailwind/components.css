@@ -1660,7 +1660,7 @@ a.pf-person:hover { background: var(--pf-subtle); }
     border-radius: var(--pf-radius);
 }
 .pf-conv-replies-last { font-weight: 400; color: var(--pf-muted); }
-.pf-conv-msg-status { margin: 0.2rem 0 0; font-size: 0.75rem; color: var(--pf-muted); }
+.pf-conv-msg-status { font-size: 0.72rem; color: var(--pf-muted); }
 .pf-conv-msg-status-failed { color: var(--pf-bad); }
 .pf-conv-msg-retry { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
 

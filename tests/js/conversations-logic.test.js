@@ -78,6 +78,23 @@ test('the timeline: a line per day, the unread line once and never at the reader
     assert.equal(timeline(messages, 0, 5).some((i) => i.type === 'new'), false, 'nothing read yet: no line');
 });
 
+test('a pending or failed message is never drawn as a continuation — it needs its own header for "Sending…"/"Not sent"', async () => {
+    // Arrange — the same writer, seconds apart, would otherwise read as one continued block
+    const { timeline, pendingMessage, failPending } = await load();
+    const at = new Date(2026, 9, 21, 10, 0).getTime() / 1000;
+    const pending = pendingMessage('pending:a', 'hello', 7, 12, null, []);
+    pending.at = at + 5;
+    const failedMsg = failPending([pendingMessage('pending:b', 'again', 7, 12, null, [])], 'pending:b')[0];
+    failedMsg.at = at + 10;
+    const messages = [message(1, 7, at), pending, failedMsg];
+
+    // Act
+    const items = timeline(messages, 0, 7).filter((i) => i.type === 'message');
+
+    // Assert — none of the three is marked continued, though all are the same writer in the same window
+    assert.deepEqual(items.map((i) => i.continued), [false, false, false]);
+});
+
 test('a picked @Name is sent as <@id>, longest names first, and comes back as @Name to edit', async () => {
     // Arrange
     const { mentionsToTokens, tokensToText } = await load();
