@@ -149,6 +149,25 @@ export function failPending(list, clientId) {
 }
 
 /**
+ * A list with its own pending placeholder dropped for a real message that just arrived — the
+ * oldest one matching the same writer, thread and text. A real message can arrive two ways: the
+ * `post/` answer that made it, or the realtime echo of the same send on its own channel —
+ * whichever gets there first. Both call this before adding the real message, so the placeholder is
+ * gone the first time either path runs, and the second is a no-op rather than a second, now stale,
+ * bubble shown beside the real one until `post/` itself answers.
+ *
+ * @param {Array<object>} list
+ * @param {object} message
+ * @returns {Array<object>}
+ */
+export function dropOwnPending(list, message) {
+    const match = list.find((m) => m.pending === true && m.authorId === message.authorId
+        && m.threadRootId === message.threadRootId && m.body === message.body);
+
+    return match ? list.filter((m) => m.id !== match.id) : list;
+}
+
+/**
  * What the composer sends: each `@Name` the writer picked from the list written as `<@id>`, the
  * form a mention is kept in, so a name can change without the message changing.
  *

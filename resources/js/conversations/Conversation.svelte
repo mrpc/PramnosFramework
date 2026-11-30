@@ -10,7 +10,7 @@
     import Card from './Card.svelte';
     import Composer from './Composer.svelte';
     import { t, tn, dayLabel, longDate } from './t.js';
-    import { upsert, replace, timeline, typingNow, TYPING_MS, lastSignIn, mayTakeFocus, failPending, tokensToText } from './logic.js';
+    import { upsert, replace, timeline, typingNow, TYPING_MS, lastSignIn, mayTakeFocus, failPending, dropOwnPending, tokensToText } from './logic.js';
     import { assistant, analystState } from './extras.js';
 
     // `openThread`: a thread to open with it — from the sidebar's Threads or Activity.
@@ -176,7 +176,9 @@
         }
         if (message.threadRootId !== null) {
             if (thread && thread.root.id === message.threadRootId) {
-                thread = { ...thread, replies: upsert(thread.replies, message) };
+                // Dropped here too: this message's own `post/` answer and its realtime echo can
+                // arrive in either order, and whichever gets here first must clear the placeholder.
+                thread = { ...thread, replies: upsert(dropOwnPending(thread.replies, message), message) };
             }
             // Counted once, though it arrives twice — from the composer and from the channel.
             messages = messages.map((m) => (m.id === message.threadRootId && !m._counted?.includes(message.id)
@@ -185,7 +187,9 @@
         // A reply also sent to the conversation is in both: its thread, and the conversation's own list.
         if (message.threadRootId === null || message.broadcast) {
             const isNew = !messages.some((m) => m.id === message.id);
-            messages = upsert(messages, message);
+            // Same reason as above: the realtime echo of the reader's own send can beat `post/`'s
+            // own answer here, and either must drop the placeholder it is standing in for.
+            messages = upsert(dropOwnPending(messages, message), message);
             if (thread && thread.root.id === message.id) {
                 thread = { ...thread, root: message };
             }

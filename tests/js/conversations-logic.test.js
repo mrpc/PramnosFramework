@@ -693,3 +693,19 @@ test('a pending message that could not be sent is kept, marked failed, not pendi
     assert.equal(after[1].pending, true, 'the other pending message is untouched');
     assert.equal(failPending(list, 999).every((m) => !m.failed), true, 'an id nothing in the list has changes nothing');
 });
+
+test('a real message drops its own pending placeholder, whichever of its two paths (post/ answering, or its realtime echo) gets there first', async () => {
+    // Arrange — the placeholder and the real message the server eventually sent back for it
+    const { pendingMessage, dropOwnPending } = await load();
+    const list = [message(1, 9, 50), pendingMessage('pending:a', 'hello', 5, 'Γιώργος', 12, null, [])];
+    const real = message(2, 5, 60, { body: 'hello', threadRootId: null });
+
+    // Act
+    const after = dropOwnPending(list, real);
+
+    // Assert — the placeholder for the same writer, thread and text is gone; everything else stands
+    assert.deepEqual(after.map((m) => m.id), [1]);
+    assert.deepEqual(dropOwnPending(list, { ...real, body: 'something else' }).map((m) => m.id), [1, 'pending:a'],
+        'a different text is not this placeholder\'s match');
+    assert.deepEqual(dropOwnPending([message(1, 9, 50)], real).map((m) => m.id), [1], 'no pending message at all: nothing to drop');
+});

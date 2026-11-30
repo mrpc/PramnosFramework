@@ -1134,7 +1134,14 @@ What the placeholder is swapped for depends on how the request ends:
 
 - **Answered** — the placeholder is dropped and the real message takes its place exactly as any
   other arriving message does (`message.posted`'s own handling: counted on its thread, scrolled
-  to, marked read). Nothing about it is a special case once the server has answered.
+  to, marked read). Nothing about it is a special case once the server has answered — not even
+  which of two paths does the answering. The reader's own send is echoed back to them too, over
+  `private-conversation.{id}` (the same event any other subscriber of the conversation gets), and
+  that echo can beat `POST post/{id}`'s own answer back to the same tab. Both paths call `arrive()`
+  for the real message, and `arrive()` itself drops the placeholder it belongs to
+  (`dropOwnPending()`, matched on writer, thread and text, oldest first) before adding it — so
+  whichever gets there first clears it, and the other is a no-op, rather than the placeholder and
+  the real message being shown at once until `post/` itself answers.
 - **Failed** — the placeholder stays, `pending` turns `false` and `failed` turns `true`, with a
   retry shown beside it; nothing written is lost. Retrying puts the same text, its mentions, and
   its already-uploaded files back in the composer that sent it (`Composer.svelte`'s `restore()`),
@@ -1160,8 +1167,9 @@ server (`Messages::present()`), but a pending one has not reached the server yet
 own `members` list (`members.find((p) => p.id === me)?.name`), and carries it along rather than
 leaving the header to fall back to `#id` for the one frame before the real message arrives.
 
-`resources/js/conversations/logic.js`'s `pendingMessage()` and `failPending()` are the two pure
-functions behind this — the placeholder's shape, and marking one failed — tested without a DOM in
+`resources/js/conversations/logic.js`'s `pendingMessage()`, `failPending()` and `dropOwnPending()`
+are the pure functions behind this — the placeholder's shape, marking one failed, and telling
+which placeholder a real message answers — tested without a DOM in
 `tests/js/conversations-logic.test.js`, the same way `upsert()`/`replace()` are.
 
 ## Live: what browsers are told
