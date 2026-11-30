@@ -1085,10 +1085,14 @@
             if (typeof port.start === 'function') { port.start(); }
             port.postMessage({ type: 'hello', config: config, visible: !document.hidden });
             window.addEventListener('pagehide', function () { if (port) { port.postMessage({ type: 'bye' }); } });
-            // Which tab the worker names to act once for all: the visible one, else the last seen.
-            document.addEventListener('visibilitychange', function () {
+            // Which tab the worker names to act once for all: the visible one, else the last seen;
+            // also what tells the worker to check its socket now (FW-591). `pageshow` covers a
+            // bfcache restore that some browsers do not also fire `visibilitychange` for.
+            var reportVisible = function () {
                 if (port) { port.postMessage({ type: 'visible', visible: !document.hidden }); }
-            });
+            };
+            document.addEventListener('visibilitychange', reportVisible);
+            window.addEventListener('pageshow', reportVisible);
             connection = {
                 subscribe: function (name) { if (port) { port.postMessage({ type: 'subscribe', channel: name }); } },
                 whisper: function (name, event, data) { if (port) { port.postMessage({ type: 'whisper', channel: name, event: event, data: data }); } },
@@ -1096,6 +1100,12 @@
             };
         } else if (!ownConnection(null)) {
             return;
+        } else {
+            // No SharedWorker: this page holds its own socket, so nobody else checks it for us
+            // when the tab comes back to the front (FW-591) — see realtimeConnection()'s checkNow().
+            var checkOnReturn = function () { if (!document.hidden && connection) { connection.checkNow(); } };
+            document.addEventListener('visibilitychange', checkOnReturn);
+            window.addEventListener('pageshow', checkOnReturn);
         }
 
         window.pfRealtime = {
@@ -3694,6 +3704,21 @@
             members: function (name) {
                 return presence[name] ? Object.assign({}, presence[name]) : null;
             },
+            /**
+             * An active check, right now, instead of waiting out the rest of `activity_timeout`
+             * (FW-591): a background tab can have its timers throttled or frozen by the browser
+             * (iOS Safari especially), so a socket that died silently while backgrounded stays
+             * "open" here — nothing else notices until the full timeout elapses, which can be
+             * minutes. Called when the tab becomes visible again; a dead socket is found within
+             * one short pong wait instead.
+             */
+            checkNow: function () {
+                if (!established) { return; }
+                scope.clearTimeout(idleTimer);
+                scope.clearTimeout(pongTimer);
+                send('pusher:ping', {});
+                pongTimer = scope.setTimeout(function () { try { socket.close(); } catch (e) { /* gone */ } }, 4000);
+            },
             close: function () {
                 closed = true;
                 quiet();
@@ -3771,6 +3796,9 @@
                 var m = message.data || {};
                 if (m.type === 'visible') {
                     sighting(port, m.visible);
+                    // A tab just came to the front (FW-591): find a silently-dead socket now,
+                    // not after a backgrounded tab's throttled timers eventually notice.
+                    if (m.visible && connection) { connection.checkNow(); }
                 } else if (m.type === 'hello') {
                     sighting(port, m.visible);
                     // Alive: the tab stops waiting for a worker that never started, and hears

@@ -1151,7 +1151,12 @@ For the conversations to be live, three things have to hold; each fails silently
 
 A conversation whose channel the server has not confirmed — refused, or the socket down — is
 caught up every few seconds, as without realtime, until it is. A browser that was disconnected
-asks for what came after the last message it has, `Messages::list($id, ['after' => $last])`.
+asks for what came after the last message it has, `Messages::list($id, ['after' => $last])`. The
+open conversation also catches up as a plain request the moment the tab comes back to the front,
+regardless of what the realtime layer thinks its socket is doing — a backgrounded tab's own
+timers can be throttled by the browser, so this does not wait on that layer to notice a dead
+connection first (see `pf-utils.js`'s own `visibilitychange`/`pageshow` handling in
+[`Pramnos_Realtime_Guide.md`](Pramnos_Realtime_Guide.md#a-server-rendered-pages-connection)).
 Without broadcasting set up nothing is told, and a driver that fails is logged — never the
 writer's failure.
 

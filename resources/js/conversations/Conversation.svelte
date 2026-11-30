@@ -352,10 +352,20 @@
         }
     });
 
-    // "is typing" fades without being said again; reading resumes when the tab comes back.
+    // "is typing" fades without being said again; reading resumes when the tab comes back, and so
+    // does catching up (FW-591) — a plain REST call, so it does not depend on the realtime layer
+    // having noticed a socket that died while the tab was backgrounded.
     $effect(() => {
         const timer = setInterval(() => (now = Date.now()), 1500);
-        const visible = () => { if (!document.hidden && stick) { read(); } };
+        const visible = () => {
+            if (document.hidden) {
+                return;
+            }
+            untrack(catchUp);
+            if (stick) {
+                read();
+            }
+        };
         document.addEventListener('visibilitychange', visible);
 
         return () => {

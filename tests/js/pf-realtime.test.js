@@ -300,6 +300,59 @@ test('a member id of __proto__ is not set as a member, and pollutes nothing', as
     assert.equal(({}).polluted, undefined, 'Object.prototype was not polluted');
 });
 
+/**
+ * FW-591: a backgrounded tab's timers can be throttled or frozen (iOS Safari especially), so a
+ * socket that died silently while hidden stays "open" here until the full `activity_timeout`
+ * elapses — nothing else notices sooner. Coming back to the front must check it right away
+ * instead, on both the event a normal tab switch fires and the one a bfcache restore fires.
+ */
+test('the tab coming back to the front pings the socket at once, not after the full idle wait', () => {
+    // Arrange
+    const ui = page();
+    handshake(ui.sockets[0]);
+    ui.document.hidden = false;
+
+    // Act
+    ui.document.dispatchEvent({ type: 'visibilitychange' });
+
+    // Assert — a ping went out now, well before the 120s idle timer would have fired one
+    assert.deepEqual(ui.sockets[0].sent.pop(), { event: 'pusher:ping', data: {} });
+
+    // Act — no pong answers it
+    const recheck = ui.timers.filter((t) => t.ms === 4000).pop();
+    recheck.fn();
+
+    // Assert — closed, same as a missed idle-timer pong, so the reconnect path takes over
+    assert.equal(ui.sockets[0].readyState, 3);
+});
+
+test('a bfcache restore (pageshow) also pings the socket at once', () => {
+    // Arrange
+    const ui = page();
+    handshake(ui.sockets[0]);
+    ui.document.hidden = false;
+
+    // Act
+    ui.window.dispatchEvent({ type: 'pageshow' });
+
+    // Assert
+    assert.deepEqual(ui.sockets[0].sent.pop(), { event: 'pusher:ping', data: {} });
+});
+
+test('a tab going to the background is not pinged', () => {
+    // Arrange
+    const ui = page();
+    handshake(ui.sockets[0]);
+    ui.document.hidden = true;
+    const before = ui.sockets[0].sent.length;
+
+    // Act
+    ui.document.dispatchEvent({ type: 'visibilitychange' });
+
+    // Assert — nothing new sent: only a tab becoming visible checks the socket
+    assert.equal(ui.sockets[0].sent.length, before);
+});
+
 test('a whisper is a client- event on a confirmed private channel, and nothing before it is confirmed', async () => {
     // Arrange
     const ui = page();

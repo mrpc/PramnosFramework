@@ -778,6 +778,11 @@ window.pfRealtime.close();
   subscribed.
 - **The server's ping** is answered. A socket that stays silent for its `activity_timeout` is
   pinged, and closed if nothing answers within three seconds.
+- **The tab coming back to the front** (`visibilitychange`, and `pageshow` for a bfcache restore)
+  pings the socket right away instead of waiting out the rest of `activity_timeout` — a
+  backgrounded tab's own timers can be throttled or frozen by the browser (iOS Safari
+  especially), so a socket that died silently while hidden could otherwise stay "open" here for
+  minutes with nothing noticing.
 - **Reconnecting** waits 1 s, then 1.5× longer each time up to 30 s, with jitter so a restarted
   server is not hit by every tab at once.
 - **After a drop of an established connection**, the first new handshake dispatches

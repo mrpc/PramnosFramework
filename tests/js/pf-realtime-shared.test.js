@@ -297,6 +297,68 @@ test('the worker names one tab to act for the browser: the visible one', async (
     assert.deepEqual(leads, { a: [false, true], b: [true, false] }, 'more or fewer than one tab acted, or the wrong one');
 });
 
+/**
+ * FW-591: a tab's own timers can be throttled while backgrounded, so a dead socket is not
+ * necessarily noticed by the time the tab is looked at again. The worker already hears a tab
+ * report its own visibility (for naming the "lead" tab, see the test above) — becoming visible
+ * must also make it check the one shared socket right away, not wait for the full idle timeout.
+ */
+test('a tab coming to the front makes the worker check the shared socket at once', async () => {
+    // Arrange
+    const shared = worker();
+    const a = tab(shared, 'tokA', { hidden: true });
+    a.window.pfRealtime.channel('news');
+    await settle();
+    handshake(shared.sockets[0]);
+    await settle();
+
+    // Act — the tab comes to the front
+    a.document.hidden = false;
+    a.document.dispatchEvent(new a.window.Event('visibilitychange'));
+    await settle();
+
+    // Assert
+    assert.deepEqual(shared.sockets[0].sent.pop(), { event: 'pusher:ping', data: {} });
+});
+
+/** The same, through a bfcache restore (`pageshow`) rather than `visibilitychange`. */
+test('a bfcache restore also makes the worker check the shared socket at once', async () => {
+    // Arrange
+    const shared = worker();
+    const a = tab(shared, 'tokA', { hidden: true });
+    a.window.pfRealtime.channel('news');
+    await settle();
+    handshake(shared.sockets[0]);
+    await settle();
+
+    // Act
+    a.document.hidden = false;
+    a.window.dispatchEvent(new a.window.Event('pageshow'));
+    await settle();
+
+    // Assert
+    assert.deepEqual(shared.sockets[0].sent.pop(), { event: 'pusher:ping', data: {} });
+});
+
+test('a tab going to the background does not ping the shared socket', async () => {
+    // Arrange
+    const shared = worker();
+    const a = tab(shared, 'tokA', { hidden: false });
+    a.window.pfRealtime.channel('news');
+    await settle();
+    handshake(shared.sockets[0]);
+    await settle();
+    const before = shared.sockets[0].sent.length;
+
+    // Act
+    a.document.hidden = true;
+    a.document.dispatchEvent(new a.window.Event('visibilitychange'));
+    await settle();
+
+    // Assert — nothing new sent: only becoming visible checks the socket
+    assert.equal(shared.sockets[0].sent.length, before);
+});
+
 test('a whisper goes through the worker; a tab joining a presence channel later is told who is in it', async () => {
     // Arrange
     const shared = worker();
