@@ -428,6 +428,28 @@ final class Messages
     }
 
     /**
+     * Several messages as stored, one query, in `$ids`' own order — missing ids are left out rather
+     * than null, so a caller that only wants the ones that still exist does not have to filter.
+     *
+     * @param list<int> $ids
+     * @return list<array{id: int, conversationId: int, authorType: string, authorId: ?int, body: string, card: ?array, threadRootId: ?int, replyCount: int, lastReplyAt: ?int, editedAt: ?int, deletedAt: ?int, source: ?string, externalId: ?string, refs: list<string>, at: int}>
+     */
+    public static function getMany(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $db   = Conversations::db();
+        $byId = [];
+        foreach ($db->queryBuilder()->table('chat.conversation_messages')->select(['*', Instant::unix($db, 'created_at', 'at_unix')])
+            ->whereIn('messageid', $ids)->getAllOrFail() as $row) {
+            $byId[(int) $row['messageid']] = self::row($row);
+        }
+
+        return array_values(array_filter(array_map(static fn (int $id): ?array => $byId[$id] ?? null, $ids)));
+    }
+
+    /**
      * Messages of a conversation, oldest first: the newest top-level ones, or those before or after
      * a message — what a reconnect missed — or a thread's replies, or those around a message
      * ({@see around()}; the newest where it is not one of this conversation's).
@@ -656,7 +678,7 @@ final class Messages
         $ids = array_map('intval', array_column(Conversations::db()->queryBuilder()->table('chat.conversation_pins')->select(['messageid'])
             ->where('conversationid', $conversationId)->orderBy('pinnedat', 'desc')->getAllOrFail(), 'messageid'));
 
-        return self::present(array_values(array_filter(array_map(self::get(...), $ids))));
+        return self::present(self::getMany($ids));
     }
 
     /**

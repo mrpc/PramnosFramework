@@ -234,6 +234,37 @@ class ConversationsTest extends TestCase
     }
 
     /**
+     * {@see Messages::getMany()} — several messages in one query, not one per id (FW-597; it
+     * replaced an `array_map(self::get(...), $ids)` in {@see Messages::pinned()}) — keeps `$ids`'
+     * own order, not the order the table happens to return rows in, and drops an id with no row
+     * instead of returning a hole: a caller does not have to filter nulls back out.
+     */
+    #[DataProvider('databases')]
+    public function testGetManyKeepsTheRequestedOrderAndDropsMissingIds(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $this->team();
+        [$eleni, $maria] = [$this->ids['eleni'], $this->ids['maria']];
+        $general = Conversations::create('channel', 'general', [$maria], $eleni);
+        $first   = Messages::post($general, $eleni, 'ένα');
+        $second  = Messages::post($general, $maria, 'δύο');
+        $third   = Messages::post($general, $eleni, 'τρία');
+
+        // Act — asked back to front, with a non-existent id mixed in; also both pinned, so
+        // pinned() (which now calls getMany()) still reads every pinned message, not only the first.
+        Messages::pin($third, $eleni);
+        Messages::pin($first, $eleni);
+        $many   = Messages::getMany([$third, 999999, $first, $second]);
+        $pinned = Messages::pinned($general);
+
+        // Assert
+        $this->assertSame([$third, $first, $second], array_column($many, 'id'), 'the asked order, the missing id just gone');
+        $this->assertSame([], Messages::getMany([]), 'nothing asked: nothing read');
+        $this->assertEqualsCanonicalizing([$first, $third], array_column($pinned, 'id'), 'pinned() still reads every pinned message through getMany()');
+    }
+
+    /**
      * The sidebar's counts are those {@see Conversations::counts()} gives each conversation, read
      * for all of them in a few queries, however many there are (FW-390).
      *

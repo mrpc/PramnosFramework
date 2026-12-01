@@ -109,6 +109,7 @@ Messages::edits($id);                                                     // wha
 Messages::delete($id, $user);                                            // its writer, a moderator (owner, admin, admin.chat.moderate), or root
 Messages::react($id, $nikos, ':eyes:');                                  // and false to take it off
 Messages::pin($id, $me);
+Messages::getMany([$id, $other]);                                         // several by id, one query, in that order; a missing one just isn't there
 
 Messages::list($general);                         // the newest top-level messages and replies sent here too, oldest first
 Messages::list($general, ['before' => $oldest]);  // further back
