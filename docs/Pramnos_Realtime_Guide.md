@@ -1479,7 +1479,36 @@ rather than discovering the cliff from it.
     correct), and `useDescriptorCeiling()` exists for a build that differs.
 
 **This is the main reason to reach for clustering.** Past that ceiling, more nodes is
-the answer; a bigger one does not exist.
+the answer; a bigger one does not exist — for `LocalBroadcastServer` itself. Every
+node in a cluster is still one `select(2)` loop with the same ~1024 ceiling, so
+clustering buys more capped nodes, not a node with a higher cap.
+
+!!! tip "The other answer: a self-hosted Pusher-protocol server"
+    `PusherDriver` already generalises past Pusher's own cloud and Reverb (the class'
+    own docs name Reverb as a **local-dev** convenience) — `host`/`port`/`scheme`
+    point it at **any** server speaking Pusher's wire protocol and REST signing, which
+    is exactly what this framework's own `/apps/{appId}/events` (above) speaks too.
+    **Soketi** is the production-grade member of that family: it is not built on
+    `select(2)` at all, so the FD ceiling this section exists to explain does not
+    apply to it the way it applies to `LocalBroadcastServer`.
+
+    Moving to it is **configuration only**, both ends:
+
+    - Server: `broadcasting.default = 'pusher'`, `broadcasting.pusher.host/port/scheme`
+      pointed at Soketi instead of Reverb or Pusher's cloud.
+    - Browser: `broadcasting.transport = 'pusher'` — already wired (`pusher-js` /
+      `pramnos-echo.js`, no application code change; see
+      [Choosing the transport at runtime](#choosing-the-transport-at-runtime)).
+
+    `PusherDriver` stays **publish-only** either way, and that is correct, not a gap
+    to close: a browser subscribes to a Pusher-protocol server directly (`pusher-js`
+    talking to Soketi/Reverb/Pusher over its own WebSocket), never through this
+    driver — the driver's only job is the application's own `PUBLISH`-equivalent, the
+    HTTP trigger call. A `SubscribableDriverInterface` implementation (see
+    [What this makes possible next](#what-this-makes-possible-next)) is a different
+    need: the application's own PHP process wanting to *receive* backplane events
+    itself, not serve them to browsers — undertaken only if something in the
+    application needs that, not as a prerequisite for scaling browser-facing chat.
 
 ---
 

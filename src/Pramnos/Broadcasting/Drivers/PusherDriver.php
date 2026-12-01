@@ -9,9 +9,13 @@ use Pramnos\Broadcasting\Drivers\DriverInterface;
 /**
  * Broadcasting driver that publishes events via the Pusher HTTP API.
  *
- * Works with the Pusher cloud service and any Pusher-compatible server, in
- * particular Laravel Reverb (which exposes a Pusher-compatible HTTP endpoint
- * and can be run locally for development).
+ * Works with the Pusher cloud service and any Pusher-compatible server: Laravel
+ * Reverb for local development, or a self-hosted **Soketi** for production — Soketi
+ * is not built on PHP's `stream_select()`, so it has none of `LocalBroadcastServer`'s
+ * ~1024-descriptor ceiling (see "Serving many connections" in
+ * docs/Pramnos_Realtime_Guide.md). Moving between any of the three is configuration
+ * only: this driver's 'host'/'port'/'scheme', and the browser's
+ * `broadcasting.transport = 'pusher'` — no application code changes either side.
  *
  * ## Requirements
  *
@@ -43,10 +47,13 @@ use Pramnos\Broadcasting\Drivers\DriverInterface;
  * ]
  * ```
  *
- * ## Reverb (local dev)
+ * ## Reverb (local dev) / Soketi (self-hosted production)
  *
- * Laravel Reverb provides a Pusher-compatible WebSocket server. Point this
- * driver at Reverb by setting 'host', 'port', 'scheme' and 'encrypted'=false.
+ * Both are Pusher-compatible WebSocket servers you run yourself; point this driver
+ * at either by setting 'host', 'port', 'scheme' and 'encrypted'=false. Reverb is the
+ * convenient choice for local development; for a production deployment that needs to
+ * scale past what a single `LocalBroadcastServer` process can hold, Soketi is the
+ * one without that process' descriptor ceiling.
  *
  */
 class PusherDriver implements DriverInterface
