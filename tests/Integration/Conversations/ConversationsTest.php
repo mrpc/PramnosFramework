@@ -261,6 +261,10 @@ class ConversationsTest extends TestCase
         // Assert
         $this->assertSame([$third, $first, $second], array_column($many, 'id'), 'the asked order, the missing id just gone');
         $this->assertSame([], Messages::getMany([]), 'nothing asked: nothing read');
+        $this->assertSame([], Messages::getMany([999999, 888888]), 'none of them exist: nothing, not an error');
+        $this->assertSame([$first], array_column(Messages::getMany([$first]), 'id'), 'a single id, still a list');
+        // Asked twice: it comes back twice, in $ids' own order — getMany() does not deduplicate.
+        $this->assertSame([$first, $second, $first], array_column(Messages::getMany([$first, $second, $first]), 'id'), 'a repeated id is read once but returned at both its positions');
         $this->assertEqualsCanonicalizing([$first, $third], array_column($pinned, 'id'), 'pinned() still reads every pinned message through getMany()');
     }
 
