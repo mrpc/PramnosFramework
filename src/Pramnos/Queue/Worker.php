@@ -393,6 +393,7 @@ class Worker
         \Pramnos\Audience\Rules\Engine::TASK => \Pramnos\Audience\Rules\RuleTask::class,
         \Pramnos\Conversations\Unfurls::TASK => \Pramnos\Conversations\UnfurlTask::class,
         \Pramnos\Conversations\Notify::TASK => \Pramnos\Conversations\NotifyTask::class,
+        \Pramnos\Conversations\Files::THUMBNAIL_TASK => \Pramnos\Conversations\ThumbnailTask::class,
         \Pramnos\Bulk\BulkActionTask::TASK => \Pramnos\Bulk\BulkActionTask::class,
         \Pramnos\Queue\Tasks\DatatableExportTask::TASK => \Pramnos\Queue\Tasks\DatatableExportTask::class,
     ];

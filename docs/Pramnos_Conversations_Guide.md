@@ -914,6 +914,7 @@ Files::extensions();                // every extension accepted, for a client's 
 | the largest file | the setting `conversations_max_file_mb` (an administrator's), else `'conversations' => ['max_file_mb' => …]` | 25 MB |
 | the largest video | the setting `conversations_max_video_mb`, else `'conversations' => ['max_video_mb' => …]` | 100 MB |
 | what may be sent | `Files::TYPES`, plus `'conversations' => ['file_types' => ['mime' => ['ext', …]]]` | see below |
+| the thumbnail's resize | `'conversations' => ['queue_thumbnails' => true]` | inline, in the upload request |
 
 **What may be sent** is decided by what the file is, not what it is called: images (JPEG, PNG, GIF,
 WebP, HEIC/HEIF, TIFF), video (MP4, QuickTime `.mov`, WebM), audio (MP3, M4A, WAV, OGG, AAC), PDF,
@@ -934,6 +935,16 @@ proportions: a PNG for a PNG, so a transparent background stays transparent, a J
 named `.thumb.png` or `.thumb.jpg` for what it is. A smaller image has none and is shown itself, as
 is a GIF — a thumbnail of it would stand still — and one GD cannot read (WebP on most builds). `./pramnos conversations:thumbnails` makes
 every image's thumbnail again (`Files::rebuildThumbnails()`).
+
+**The resize can be made outside the upload request** (FW-600): with `queue_thumbnails` on,
+`store()` leaves `thumbpath` null and queues `Files::THUMBNAIL_TASK` instead of calling GD inline —
+a `conversation_thumbnail` task a worker answers without being registered
+(`Worker::FRAMEWORK_HANDLERS`), which runs the exact same resize and writes `thumbpath` once it is
+done. Off by default: a handful of trusted staff uploading rarely large images never needed it, but
+an untrusted, public-facing upload screen — a visitor's phone photo, 25MB, during the one request a
+PHP-FPM worker is held for — is exactly the case a GD resize should not hold open. Until the worker
+runs, the file has no thumbnail and is shown by its full image instead — the same as any thumbnail
+that could not be made, never a broken image.
 
 **Sending** is never a public link: `Files::send()` checks that the person reads the file's
 conversation, then sends its own type and name, `inline` for an image or a PDF and as an attachment

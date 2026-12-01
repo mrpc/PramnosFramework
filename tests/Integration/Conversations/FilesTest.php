@@ -175,6 +175,47 @@ class FilesTest extends TestCase
     }
 
     /**
+     * With `queue_thumbnails` on (FW-600), an image's thumbnail is not made inline: `store()`
+     * returns with `thumbPath` null, and a worker makes it afterwards — the GD resize no longer
+     * holds the upload request for the duration it takes, which matters once uploads come from an
+     * untrusted, public-facing screen rather than a handful of trusted staff. A video, which never
+     * had a thumbnail either way, is unaffected. Off by default: {@see testAFileIsKeptOnDiskByWhatItIs}
+     * is the same upload with the setting untouched, and gets its thumbnail inline as always.
+     */
+    #[DataProvider('databases')]
+    public function testQueuedThumbnailsAreMadeByTheWorkerNotInline(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $this->tree = sys_get_temp_dir() . '/pfchat-' . bin2hex(random_bytes(4));
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30, 'files_path' => $this->tree, 'queue_thumbnails' => true];
+        [$eleni, $maria] = [$this->ids['eleni'], $this->ids['maria']];
+        $general = Conversations::create('channel', 'general', [$maria], $eleni);
+
+        // Act
+        $picture = Files::store($general, $eleni, $this->upload(self::png()), 'εικόνα.png');
+        $justAfterStore = Files::get($picture)['thumbPath'];
+        // As the worker runs it — the same shape UnfurlsTest exercises its own queued task with.
+        $controller    = new \Pramnos\Application\Controller();
+        $item          = new \Pramnos\Queue\QueueItem($controller);
+        $item->payload = (string) json_encode(['file' => $picture]);
+        $task          = new \Pramnos\Conversations\ThumbnailTask($controller);
+        $task->execute($item);
+        $described = $task->getDescription($item);
+
+        // Assert
+        $this->assertNull($justAfterStore, 'queued: store() leaves no thumbnail for the request to wait on');
+        $this->assertNotNull(Files::get($picture)['thumbPath'], 'made by the worker afterwards');
+        $this->assertFileExists($this->tree . '/' . Files::get($picture)['thumbPath']);
+        $this->assertSame('Make the thumbnail of file ' . $picture, $described);
+        $this->assertSame(
+            \Pramnos\Conversations\ThumbnailTask::class,
+            \Pramnos\Queue\Worker::FRAMEWORK_HANDLERS[Files::THUMBNAIL_TASK],
+            'answered without registering'
+        );
+    }
+
+    /**
      * A video is kept like any file, without a thumbnail, under a limit of its own (FW-324): an mp4
      * larger than the files' limit is kept while it is under the videos', and one over the videos'
      * is refused saying so.

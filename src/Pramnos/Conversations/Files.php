@@ -79,6 +79,12 @@ final class Files
     public const THUMB = 400;
 
     /**
+     * Queue task type for a thumbnail made outside the upload request (FW-600), registered in
+     * {@see \Pramnos\Queue\Worker::FRAMEWORK_HANDLERS}.
+     */
+    public const THUMBNAIL_TASK = 'conversation_thumbnail';
+
+    /**
      * {@see TYPES}, with an application's own extensions merged in by `'conversations' =>
      * ['file_types' => ['mime' => ['ext', …]]]` — added to a mime already listed, or a new one.
      *
@@ -141,8 +147,12 @@ final class Files
             $db->queryBuilder()->table('chat.conversation_files')->where('fileid', $id)->delete();
             throw new \RuntimeException('The file could not be kept under the conversations\' files directory: ' . $absolute);
         }
-        $thumb = str_starts_with($mime, 'image/') ? self::thumbnail($absolute, $relative) : null;
+        $queue = str_starts_with($mime, 'image/') && (bool) (Conversations::settings()['queue_thumbnails'] ?? false);
+        $thumb = $queue || !str_starts_with($mime, 'image/') ? null : self::thumbnail($absolute, $relative);
         $db->queryBuilder()->table('chat.conversation_files')->where('fileid', $id)->update(['path' => $relative, 'thumbpath' => $thumb]);
+        if ($queue) {
+            self::queueThumbnail($id);
+        }
 
         return $id;
     }
@@ -489,6 +499,42 @@ final class Files
         $name = trim($name, ". \t");
 
         return mb_substr($name !== '' ? $name : 'file', -150);
+    }
+
+    /**
+     * Push the GD resize off the upload request (FW-600): `store()` leaves `thumbpath` null and
+     * queues it here instead of calling {@see thumbnail()} inline, when
+     * `'conversations' => ['queue_thumbnails' => true]` is on. Off by default — today's
+     * behaviour, unaffected until an application asks for this.
+     *
+     * Failures stay exactly as costly as a synchronous one that could not make a thumbnail: none,
+     * logged. Whatever fails here — no queue, a migration not run — leaves the file without a
+     * thumbnail, never unkept.
+     */
+    private static function queueThumbnail(int $fileId): void
+    {
+        try {
+            (new \Pramnos\Queue\QueueManager(\Pramnos\Queue\QueueManager::controllerOrPlain(\Pramnos\Application\Application::currentInstance(), 'queue')))
+                ->addTask(self::THUMBNAIL_TASK, ['file' => $fileId], 20, 2);
+        } catch (\Throwable $e) {
+            \Pramnos\Logs\Logger::log('Conversations: file ' . $fileId . ' gets no queued thumbnail: ' . $e->getMessage(), 'queue');
+        }
+    }
+
+    /**
+     * The worker's half of a queued thumbnail ({@see queueThumbnail()}; {@see ThumbnailTask}) —
+     * the same {@see thumbnail()} a synchronous upload calls inline, run here instead and written
+     * on afterwards. A file already removed, or gone from disk by the time a worker reaches it, is
+     * left with no thumbnail rather than failing the task.
+     */
+    public static function makeThumbnail(int $fileId): void
+    {
+        $file = self::get($fileId);
+        if ($file === null || $file['removedAt'] !== null || !is_file(self::root() . '/' . $file['path'])) {
+            return;
+        }
+        $thumb = self::thumbnail(self::root() . '/' . $file['path'], $file['path']);
+        Conversations::db()->queryBuilder()->table('chat.conversation_files')->where('fileid', $fileId)->update(['thumbpath' => $thumb]);
     }
 
     /**
