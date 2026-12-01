@@ -315,16 +315,39 @@ final class Unfurls
         if ($embed !== null && isset($o['width'], $o['height']) && (int) $o['height'] > 0) {
             $embed['aspect'] = round((int) $o['width'] / (int) $o['height'], 4);
         }
+        // YouTube's own oEmbed thumbnail_url is often the 120×90 grey "no frame yet" placeholder
+        // (FW-601) — a real frame, highest resolution first, is at a predictable address instead.
+        $picture = $embed !== null && $embed['provider'] === 'youtube'
+            ? self::youtubeThumbnail($embed['id'])
+            : ($image === '' ? null : self::keep(OutboundUrl::resolveLocation($url, $image), 3145728));
 
         return [
             'title'       => mb_substr($title, 0, 300),
             'description' => mb_substr(trim((string) ($meta['description'] ?? $tweet)), 0, 500),
             'site'        => mb_substr(trim((string) ($o['provider_name'] ?? $meta['site'] ?? preg_replace('/^www\./', '', $host))), 0, 100),
             'author'      => isset($o['author_name']) && $o['author_name'] !== $title ? mb_substr((string) $o['author_name'], 0, 150) : null,
-            'image'       => $image === '' ? null : self::keep(OutboundUrl::resolveLocation($url, $image), 3145728),
+            'image'       => $picture,
             'icon'        => self::keep(OutboundUrl::resolveLocation($url, (string) ($meta['icon'] ?? '/favicon.ico')), 262144),
             'embed'       => $embed,
         ];
+    }
+
+    /**
+     * A YouTube video's own thumbnail, highest resolution first — skipping the 120×90 grey
+     * placeholder YouTube serves at every size while no real frame has been generated yet.
+     *
+     * @return array{name: string, width: int, height: int}|null
+     */
+    private static function youtubeThumbnail(string $videoId): ?array
+    {
+        foreach (['maxresdefault', 'sddefault', 'hqdefault'] as $size) {
+            $kept = self::keep('https://i.ytimg.com/vi/' . $videoId . '/' . $size . '.jpg', 3145728);
+            if ($kept !== null && !($kept['width'] === 120 && $kept['height'] === 90)) {
+                return $kept;
+            }
+        }
+
+        return null;
     }
 
     /**

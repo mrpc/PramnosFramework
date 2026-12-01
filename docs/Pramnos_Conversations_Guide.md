@@ -562,6 +562,11 @@ picture and the icon are kept beside the conversations' files (`previews/`) and 
 (`preview`), so a reader's browser never asks the other site. When the cards are ready the
 conversation is told `message.unfurled`.
 
+A YouTube video's picture never comes from its oEmbed's `thumbnail_url` — YouTube serves a
+120×90 grey placeholder there, at every resolution, while a video's real thumbnail has not been
+generated yet (new uploads, livestreams). Its card's picture is read from `i.ytimg.com` instead,
+highest resolution first (`maxresdefault` → `sddefault` → `hqdefault`), skipping that placeholder.
+
 A message gives its cards as `unfurls`:
 
 ```json

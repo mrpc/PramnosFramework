@@ -163,6 +163,36 @@ class UnfurlsTest extends TestCase
     }
 
     /**
+     * YouTube's oEmbed can answer `thumbnail_url` with the 120×90 grey "no frame yet" placeholder
+     * it serves at every size while a video's real thumbnail has not been generated (FW-601) — the
+     * card gets a real frame instead, by trying `i.ytimg.com` directly, highest resolution first.
+     */
+    #[DataProvider('databases')]
+    public function testYoutubePlaceholderThumbnailIsSkippedForARealFrame(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $general = $this->start($type, $host, $port, $user);
+        $video   = 'https://youtu.be/DX6fz4JkGdc';
+        $this->web = [
+            'https://www.youtube.com/oembed?format=json&url=' . rawurlencode($video) => json_encode(['title' => 'Τίτλος', 'author_name' => 'Κανάλι',
+                'provider_name' => 'YouTube', 'thumbnail_url' => 'https://i.ytimg.com/vi/DX6fz4JkGdc/hqdefault.jpg']),
+            // The placeholder oEmbed itself points at: the same grey 120×90 image at every size.
+            'https://i.ytimg.com/vi/DX6fz4JkGdc/hqdefault.jpg' => self::png(120, 90),
+            // maxresdefault does not exist for this video (false — no entry); sddefault is a real frame.
+            'https://i.ytimg.com/vi/DX6fz4JkGdc/sddefault.jpg' => self::png(640, 480),
+        ];
+
+        // Act
+        $id = Messages::post($general, $this->ids['eleni'], $video);
+        Unfurls::run($id);
+        $card = Messages::list($general)[0]['unfurls'][0];
+
+        // Assert
+        $this->assertSame(640, $card['image']['width'], 'the real frame, not the grey placeholder');
+        $this->assertSame(480, $card['image']['height']);
+    }
+
+    /**
      * What a link shows is read once and kept a week: the same link in another message is not
      * read again; older than a week, it is. A link to a private address is never read — the real
      * network refuses it — and shows nothing.
