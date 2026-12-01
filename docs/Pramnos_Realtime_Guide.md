@@ -1483,14 +1483,50 @@ the answer; a bigger one does not exist — for `LocalBroadcastServer` itself. E
 node in a cluster is still one `select(2)` loop with the same ~1024 ceiling, so
 clustering buys more capped nodes, not a node with a higher cap.
 
-!!! tip "The other answer: a self-hosted Pusher-protocol server"
+!!! success "Measured: the ceiling is the only limit, not a curve leading up to it"
+    One daemon, one publisher sending 5 broadcasts/second to every connected client,
+    idle and loaded CPU sampled over a fixed window, delivery latency measured
+    end-to-end:
+
+    | connections | CPU idle | CPU loaded | p50 | p99 |
+    |---|---|---|---|---|
+    | 100 | 0.40% | 0.56% | 56ms | 100ms |
+    | 300 | 0.50% | 1.73% | 49ms | 101ms |
+    | 600 | 1.00% | 2.33% | 64ms | 105ms |
+    | 900 (88% of the ceiling) | 1.59% | 3.55% | 51ms | 105ms |
+    | 1050 (past it) | — | **hangs** | — | — |
+
+    CPU grows roughly with connection count, as the O(n)-per-tick cost of rebuilding
+    and scanning the whole `select(2)` set would predict — but it stays under 4% of
+    **one core** even at 88% of the ceiling, broadcasting continuously. Latency does
+    not move with connection count at all: it is set entirely by the daemon's own
+    ~100ms log-poll tick, the same at 100 connections as at 900. And past the
+    ceiling there is no slow decline to catch in a graph — new handshakes simply
+    hang, reproducing live the "wholesale failure" described above.
+
+    **The practical conclusion: a `LocalBroadcastServer` node is never CPU- or
+    latency-bound before it is connection-bound.** Sizing a deployment is therefore
+    pure arithmetic — nodes needed = expected peak concurrent connections ÷ ~800
+    (staying clear of `CLIENT_WARN_RATIO`) — not a capacity question that needs
+    headroom for degradation, because there is none to have headroom for.
+
+!!! tip "If a single node ever needs to hold more than ~1000: a self-hosted Pusher-protocol server"
+    Clustering already-built nodes is the answer for needing *more total capacity*
+    (above), and the measurements say it is enough on its own for most deployments:
+    CPU is nowhere near the bottleneck, so there is no reason to reach for anything
+    else just to add connection headroom. The case this is for is different — wanting
+    **one process** to hold more than `LocalBroadcastServer` ever can, rather than
+    running (and operating) several of them.
+
     `PusherDriver` already generalises past Pusher's own cloud and Reverb (the class'
     own docs name Reverb as a **local-dev** convenience) — `host`/`port`/`scheme`
     point it at **any** server speaking Pusher's wire protocol and REST signing, which
     is exactly what this framework's own `/apps/{appId}/events` (above) speaks too.
     **Soketi** is the production-grade member of that family: it is not built on
     `select(2)` at all, so the FD ceiling this section exists to explain does not
-    apply to it the way it applies to `LocalBroadcastServer`.
+    apply to it the way it applies to `LocalBroadcastServer` — at the cost of being a
+    separate piece of infrastructure (a Node.js service) to deploy, monitor and
+    operate, which clustering already-running `LocalBroadcastServer` nodes is not.
 
     Moving to it is **configuration only**, both ends:
 
