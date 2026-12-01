@@ -338,7 +338,10 @@ test('an inactive person is suggested only by a whole part of their name', async
 /**
  * A link card's video plays in its site's own player, YouTube's from its cookie-free domain and
  * Vimeo's without tracking, starting at once; an id cannot break out of the address, and a
- * provider with no player has none.
+ * provider with no player has none. YouTube's own player needs the embedding page's origin
+ * (FW-602, its postMessage origin check otherwise refuses to play) when the caller has one to
+ * give — an embedding page with no obvious origin of its own (an Electron shell, say) — and
+ * carries on exactly as before when it does not.
  */
 test('a card\'s video plays in its site\'s player, without cookies where there is such a player', async () => {
     // Arrange
@@ -348,6 +351,8 @@ test('a card\'s video plays in its site\'s player, without cookies where there i
     const youtube = playerUrl({ provider: 'youtube', id: 'dQw4w9WgXcQ' });
     const vimeo = playerUrl({ provider: 'vimeo', id: '76979871' });
     const odd = playerUrl({ provider: 'youtube', id: 'a"b/c' });
+    const withOrigin = playerUrl({ provider: 'youtube', id: 'dQw4w9WgXcQ' }, 'http://127.0.0.1:17873');
+    const vimeoWithOrigin = playerUrl({ provider: 'vimeo', id: '76979871' }, 'http://127.0.0.1:17873');
 
     // Assert
     assert.equal(youtube, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1');
@@ -355,6 +360,8 @@ test('a card\'s video plays in its site\'s player, without cookies where there i
     assert.equal(odd, 'https://www.youtube-nocookie.com/embed/a%22b%2Fc?autoplay=1', 'escaped');
     assert.equal(playerUrl({ provider: 'spotify', id: 'x' }), null);
     assert.equal(playerUrl(null), null);
+    assert.equal(withOrigin, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&origin=http%3A%2F%2F127.0.0.1%3A17873', 'YouTube gets the origin, escaped');
+    assert.equal(vimeoWithOrigin, 'https://player.vimeo.com/video/76979871?autoplay=1&dnt=1', 'origin is YouTube-only, unaffected here');
 });
 
 /**

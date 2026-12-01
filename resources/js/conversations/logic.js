@@ -397,13 +397,20 @@ export function lastSignIn(since) {
  * Where a link card's video plays in place: its site's player — YouTube's without its cookies,
  * Vimeo's without tracking — starting at once; null for a provider without one.
  *
+ * YouTube's player checks its `postMessage` origin against the embedding page's, and refuses to
+ * play (error 153) when none was given — so a page whose own origin is not obvious to YouTube
+ * (an Electron shell serving its chat window from a local static origin, not a public site) must
+ * pass its own `window.location.origin` as `origin`. This stays DOM-free: the caller reads it.
+ *
  * @param {{provider: string, id: string}} embed
+ * @param {string} [origin] this page's own origin, for YouTube's postMessage origin check
  * @returns {string|null}
  */
-export function playerUrl(embed) {
+export function playerUrl(embed, origin) {
     const id = encodeURIComponent(String(embed?.id ?? ''));
     const players = {
-        youtube: 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1',
+        youtube: 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1'
+            + (origin ? '&origin=' + encodeURIComponent(origin) : ''),
         vimeo: 'https://player.vimeo.com/video/' + id + '?autoplay=1&dnt=1',
         loom: 'https://www.loom.com/embed/' + id + '?autoplay=1',
     };

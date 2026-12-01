@@ -217,10 +217,10 @@
                     <div class="pf-conv-unfurl-site">{#if card.icon}<img src={card.icon} alt="" width="16" height="16" />{/if}{card.site}{#if card.author} · {card.author}{/if}</div>
                     {#if card.title}<a class="pf-conv-unfurl-title" href={card.url} target="_blank" rel="noopener noreferrer">{card.title}</a>{/if}
                     {#if card.description}<p class="pf-conv-unfurl-text">{card.description}</p>{/if}
-                    {#if card.embed && playing === card.url && playerUrl(card.embed)}
-                        <iframe class="pf-conv-unfurl-player" style="aspect-ratio: {card.embed.aspect}" src={playerUrl(card.embed)} title={card.title}
+                    {#if card.embed && playing === card.url && playerUrl(card.embed, window.location.origin)}
+                        <iframe class="pf-conv-unfurl-player" style="aspect-ratio: {card.embed.aspect}" src={playerUrl(card.embed, window.location.origin)} title={card.title}
                             allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-                    {:else if card.image && card.embed && playerUrl(card.embed)}
+                    {:else if card.image && card.embed && playerUrl(card.embed, window.location.origin)}
                         <button type="button" class="pf-conv-unfurl-media pf-conv-unfurl-play" aria-label={t('Play')} onclick={() => (playing = card.url)}>
                             <img src={card.image.url} alt="" width={card.image.width} height={card.image.height} loading="lazy" /><span aria-hidden="true">▶</span>
                         </button>

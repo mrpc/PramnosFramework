@@ -581,6 +581,14 @@ A message gives its cards as `unfurls`:
 tracking. Its writer takes a card off a message (`unfurl/{id}` with `url`, `Unfurls::hide()`), and
 an edit keeps it off.
 
+**YouTube's player needs the embedding page's own origin where that origin is not an ordinary
+public one** — an Electron shell serving its chat window from a local static server, say — or
+it refuses to play (`postMessage` origin check, error 153). `playerUrl(embed, origin)` takes that
+origin as an optional second argument and appends it for YouTube only; `logic.js` stays DOM-free
+(its caller, `MessageItem.svelte`, already has `window.location.origin` and passes it through).
+Omit it and nothing changes — it is only needed where the page's own origin would otherwise be
+missing from the request.
+
 `conversations:unfurls-prune` drops a preview row not read again past `conversations.unfurl.keep_days`
 (30, by default — a cache, so it prunes even unconfigured), and the picture files no remaining
 row still names. Scheduled daily by the framework; `Unfurls::prune()` is the static it calls.
