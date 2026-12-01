@@ -583,7 +583,9 @@ class Request extends Base
          */
         self::$action = '';
         $request = rtrim($requestParam, '/');
-        $parsedUrl = parse_url($_SERVER['REQUEST_URI']);
+        // A CLI/cron/daemon process has no real HTTP request, so `REQUEST_URI` is simply absent —
+        // not an empty string — and `parse_url(null)` is deprecated since PHP 8.1 (FW-603).
+        $parsedUrl = parse_url($_SERVER['REQUEST_URI'] ?? '');
         if (is_array($parsedUrl) && isset($parsedUrl['query'])) {
             /**
              * Merged into `$_GET`, not written over it.

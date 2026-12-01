@@ -259,6 +259,28 @@ class RequestTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * A CLI/cron/daemon process has no real HTTP request, so `REQUEST_URI` is simply absent from
+     * `$_SERVER` — not an empty string. `parse_url(null)` is deprecated since PHP 8.1, and this
+     * was the framework's own highest-volume deprecation notice in such a process (FW-603).
+     */
+    public function testCalcParamsWithNoRequestUri()
+    {
+        unset($_SERVER['REQUEST_URI']);
+        $deprecations = [];
+        set_error_handler(static function (int $errno, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, E_DEPRECATED);
+
+        $this->_object->calcParams('cli/command');
+
+        restore_error_handler();
+        $this->assertSame([], $deprecations, 'parse_url() never sees null');
+        $this->assertEquals('cli', $this->_object->getController());
+    }
+
+    /**
      * Test PUT and DELETE method data handling
      */
     public function testPutAndDeleteHandling()
