@@ -90,6 +90,25 @@ class ServerStatsTest extends TestCase
     }
 
     /**
+     * stats() carries what a dashboard widget needs to say how close this process is to its
+     * own descriptor ceiling (FW-599), in the same round trip as everything else — not left for
+     * a caller to ask LocalBroadcastServer's static methods itself, which would answer for the
+     * caller's own process rather than this one.
+     */
+    public function testStatsCarryTheDescriptorCeiling(): void
+    {
+        // Arrange & Act
+        $stats = (new LocalBroadcastServer('key'))->stats();
+
+        // Assert
+        $this->assertSame(LocalBroadcastServer::descriptorCeiling(), $stats['descriptor_ceiling']);
+        $this->assertSame(LocalBroadcastServer::CLIENT_WARN_RATIO, $stats['descriptor_warn_ratio']);
+        // Null only where /proc/self/fd is absent, which is not this test's environment.
+        $this->assertIsInt($stats['open_descriptor_count']);
+        $this->assertGreaterThan(0, $stats['open_descriptor_count'], 'this process itself holds descriptors');
+    }
+
+    /**
      * Levels reflect the current subscription state.
      */
     public function testLevelsReflectCurrentState(): void

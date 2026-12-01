@@ -86,6 +86,22 @@ final class ApiClient
     }
 
     /**
+     * `GET /apps/{appId}/metrics` — {@see \Pramnos\Broadcasting\LocalBroadcastServer::stats()}
+     * itself, the only
+     * question on the HTTP API that is not about one channel: how close this server is
+     * running to its own descriptor ceiling, alongside its connection/message counters,
+     * for a dashboard or an alert — the only round trip such a widget needs (FW-599).
+     *
+     * Null when the server could not be asked, the same as {@see presenceUsers()}.
+     *
+     * @return array<string,mixed>|null
+     */
+    public function metrics(): ?array
+    {
+        return $this->get('/apps/' . rawurlencode($this->appId) . '/metrics');
+    }
+
+    /**
      * A signed GET, decoded; null when it failed or did not answer JSON.
      *
      * @return array<string, mixed>|null

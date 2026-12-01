@@ -1745,21 +1745,29 @@ remember nonces, and a shorter window turns ordinary clock drift into intermitte
 An unknown key, a stale timestamp, a wrong signature, an unbound body and a key
 acting on another app's path all return the same `401`.
 
-### Asking from the application: who is connected
+### Asking from the application: who is connected, and how the server itself is doing
 
-`Pramnos\Broadcasting\Http\ApiClient` is the application's side of it, for the one question the
-backplane cannot answer — who is in a presence channel now:
+`Pramnos\Broadcasting\Http\ApiClient` is the application's side of it, for the questions the
+backplane cannot answer — who is in a presence channel now, and the server's own counters:
 
 ```php
-$ids = ApiClient::fromConfig($app->applicationInfo['broadcasting'])?->presenceUsers('presence-chat');
+$ids     = ApiClient::fromConfig($app->applicationInfo['broadcasting'])?->presenceUsers('presence-chat');
 // list of user ids; null when there is no API to ask, or it did not answer
+
+$metrics = ApiClient::fromConfig($app->applicationInfo['broadcasting'])?->metrics();
+// LocalBroadcastServer::stats() itself — connections, messages_sent, and the descriptor
+// ceiling (descriptor_ceiling, open_descriptor_count, descriptor_warn_ratio) in one round trip
 ```
 
 It asks `broadcasting.http_api.url` when set — the daemon as the application reaches it
 (`http://127.0.0.1:6001`), often not the address browsers use — else the `websocket` host and
 port when `http_api.enabled` is on, or Pusher's API host (or `pusher.host`) for the `pusher`
 transport. It signs with `pusher.app_key` (or `websocket.app_key`) and `pusher.app_secret`, and
-waits two seconds at most. The conversations' `@here` is built on it.
+waits two seconds at most. The conversations' `@here` is built on `presenceUsers()`; an admin
+dashboard card watching how close a node is running to the ceiling (above) is built on
+`metrics()` — `open_descriptor_count` only means anything read from the server's own process,
+which is exactly what asking over the HTTP API does and calling `LocalBroadcastServer`'s static
+methods from the application's own process would not.
 
 ### Two answers that look similar and are not
 

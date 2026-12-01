@@ -73,6 +73,27 @@ final class ApiClientTest extends TestCase
     }
 
     /**
+     * metrics() is the server's own stats() — the ceiling and counters together — reached through
+     * the same signed round trip as presenceUsers(), not a second thing to configure (FW-599).
+     */
+    public function testMetricsIsTheServersOwnStats(): void
+    {
+        // Arrange
+        $this->serve([]);
+
+        // Act
+        $metrics = ApiClient::fromConfig(self::CONFIG)?->metrics();
+
+        // Assert
+        $this->assertIsArray($metrics);
+        $this->assertSame(0, $metrics['connections_current']);
+        $this->assertArrayHasKey('descriptor_ceiling', $metrics);
+        $this->assertArrayHasKey('open_descriptor_count', $metrics);
+        $this->assertArrayHasKey('descriptor_warn_ratio', $metrics);
+        $this->assertStringStartsWith('http://rt.test:6001/apps/9/metrics?', $this->asked[0]);
+    }
+
+    /**
      * A wrong secret is refused by the server, and a server that does not answer is null, so a caller
      * can tell "nobody is there" from "could not ask".
      */

@@ -479,7 +479,15 @@ class LocalBroadcastServer
      * by design, so without a counter a client that has been throttled for an hour
      * looks exactly like one that is quiet.
      *
-     * @return array<string,int>
+     * `descriptor_ceiling`/`open_descriptor_count`/`descriptor_warn_ratio` (FW-599)
+     * are {@see descriptorCeiling()}, {@see openDescriptorCount()} and
+     * {@see CLIENT_WARN_RATIO}, read here rather than left for a caller to ask for
+     * separately: this process is the only place `openDescriptorCount()` answers
+     * anything meaningful, since it reads `/proc/self/fd` of whoever calls it — a
+     * caller asking from its own, unrelated process would get its own fd count, not
+     * this daemon's. `open_descriptor_count` is null on a platform with no `/proc`.
+     *
+     * @return array<string,int|float|null>
      */
     public function stats(): array
     {
@@ -489,11 +497,14 @@ class LocalBroadcastServer
         }
 
         return $this->counters + [
-            'connections_current'  => count($this->clients),
-            'channels_occupied'    => count($this->subscriptions),
+            'connections_current'   => count($this->clients),
+            'channels_occupied'     => count($this->subscriptions),
             'subscriptions_current' => $subscriptions,
-            'presence_channels'    => count($this->presence),
-            'uptime_seconds'       => max(0, time() - $this->startedAt),
+            'presence_channels'     => count($this->presence),
+            'uptime_seconds'        => max(0, time() - $this->startedAt),
+            'descriptor_ceiling'    => self::descriptorCeiling(),
+            'open_descriptor_count' => self::openDescriptorCount(),
+            'descriptor_warn_ratio' => self::CLIENT_WARN_RATIO,
         ];
     }
 
