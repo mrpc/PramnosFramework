@@ -1174,6 +1174,12 @@
                 field.selectionStart = field.selectionEnd = start + text.length;
             }
             return {
+                // 'html' where the field has a rich/TinyMCE/PfEditor editor on it, 'plain'
+                // for an ordinary textarea (an SMS field, say) — "Write with AI" must not hand
+                // a plain-text field literal `<p>` tags back (FW-604).
+                format: function () {
+                    return rich() || tiny() || (window.PfEditor && window.PfEditor.getHTML) ? 'html' : 'plain';
+                },
                 get: function () {
                     var r = rich(); if (r) { return r.getHTML(); }
                     var t = tiny(); if (t) { return t.getContent(); }
@@ -1406,6 +1412,7 @@
                         instruction: instruction.value.trim(), subject: was.subject, body: was.body,
                         language: box.getAttribute('data-pf-composer-language') || '',
                         fields: JSON.stringify(fields.map(function (f) { return f.token; })),
+                        format: body.format(),
                     }).then(function (d) {
                         if (!d || d.error) { say((d && d.error) || words.failed); return; }
                         before = was;

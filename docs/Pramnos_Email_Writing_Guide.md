@@ -390,6 +390,10 @@ It works with whichever editor the body is in — builtin, rich, TinyMCE or none
   subject and a body, keeping every placeholder, in `data-pf-composer-language` when the form
   gives one. Undo puts back the subject and the body it replaced. The call is logged and costed as
   every call is (`purpose` `compose`); the body comes back cleaned to what a message may carry.
+  **Only where the body field actually has one of the three editors above** does any of this ask
+  the model for HTML — an ordinary textarea with no editor at all (an SMS field, say) gets `format`
+  told as `plain` and its answer stripped of every tag, not cleaned as HTML: the field itself
+  decides, so a plain field never shows its reader a literal `<p>`.
 - **The signature** is the account's own (`usersettings` `mail.signature`), edited at
   `Composer/signature` in the application's message editor. "With my signature" adds it under the
   body when the form is sent, once.

@@ -187,9 +187,27 @@ test('Write with AI: a panel, the fields filled from the answer, and Undo puts t
     assert.equal(posted.get('instruction'), 'Welcome them');
     assert.deepEqual(JSON.parse(posted.get('fields')), ['{firstname}']);
     assert.deepEqual(written, ['Welcome, {firstname}', '<p>Glad you are here.</p>']);
+    // A plain textarea (no editor at all): the server is told so, not left to guess (FW-604).
+    assert.equal(posted.get('format'), 'plain');
     assert.deepEqual([ui.subject.value, ui.body.value], ['Hi', '<p>Old</p>'], 'Undo did not restore the text');
     assert.equal(ui.$('[data-pf-composer-undo]').hidden, true);
     assert.deepEqual(ui.dialogs, [], 'a browser dialog was opened');
+});
+
+test('Write with AI: a TinyMCE body is told apart from a plain textarea (FW-604)', async () => {
+    // Arrange — a stubbed TinyMCE instance on the field, as the admin theme attaches one
+    const ui = page({ routes: { '/write': { subject: 'Hi', body: '<p>Ok</p>' } } });
+    ui.body.id = 'body';
+    ui.window.tinymce = { get: (id) => (id === 'body' ? { getContent: () => '<p>x</p>', setContent: () => {}, save: () => {} } : null) };
+
+    // Act
+    ui.$('[data-pf-composer-write]').click();
+    ui.$('[data-pf-composer-write-go]').click();
+    await settle();
+    const posted = new URLSearchParams(ui.sent.find((s) => s.url.indexOf('/write') !== -1).init.body);
+
+    // Assert
+    assert.equal(posted.get('format'), 'html', 'a TinyMCE field is HTML, not a plain textarea');
 });
 
 test('saving: a panel with a name and "for everybody" where allowed, posted to the form\'s scope', async () => {

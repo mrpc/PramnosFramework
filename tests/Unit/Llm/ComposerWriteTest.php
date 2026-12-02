@@ -134,4 +134,34 @@ final class ComposerWriteTest extends LlmTestCase
         $this->assertStringContainsString('language of the existing text', $prompt);
         $this->assertNull(Composer::parse('{"subject": "only"}'));
     }
+
+    /**
+     * A plain-text field (an SMS form, no rich editor) asks the model for plain text, and its
+     * answer is stripped of tags rather than cleaned as HTML — so a model that still wraps its
+     * answer in `<p>` never hands that literal markup to an SMS reader (FW-604). An HTML field,
+     * or none given at all, is unaffected: the existing HTML behaviour is the default.
+     */
+    public function testAPlainTextFieldAsksForPlainTextAndStripsAnyTagsBack(): void
+    {
+        // Arrange
+        $this->answer([[200, self::says('{"subject": "Reminder", "body": "<p>Your appointment is at {time}</p>"}')]]);
+
+        // Act
+        $written = $this->write(['instruction' => 'Remind them', 'fields' => '["{time}"]', 'format' => 'plain']);
+        $system  = $this->sent[0]['body']['messages'][0]['content'];
+
+        // Assert
+        $this->assertStringContainsString('"body" (plain text)', $system, 'the model is told what shape to answer in');
+        $this->assertStringContainsString('no HTML tags at all', $system);
+        $this->assertSame(['subject' => 'Reminder', 'body' => 'Your appointment is at {time}'], $written, 'a stray <p> is stripped, not kept as literal text nor SafeHtml-cleaned');
+    }
+
+    /** `format=plain` on `parse()` directly: every tag gone, not just the unsafe ones. */
+    public function testParseStripsAllTagsForAPlainFormat(): void
+    {
+        $this->assertSame(
+            ['subject' => 'Hi', 'body' => 'bold text'],
+            Composer::parse('{"subject": "Hi", "body": "<strong>bold</strong> text"}', 'plain')
+        );
+    }
 }

@@ -148,9 +148,10 @@ class Composer extends Controller
         }
         $fields   = array_values(array_filter(array_map('strval', (array) json_decode((string) ($_POST['fields'] ?? '[]'), true))));
         $language = trim((string) ($_POST['language'] ?? ''));
+        $format   = ($_POST['format'] ?? '') === 'plain' ? 'plain' : 'html';
 
         $answer = $client->about(['purpose' => 'compose', 'userid' => $this->me()])->ask(
-            self::prompt($fields, $language),
+            self::prompt($fields, $language, $format),
             [['role' => 'user', 'content' => (string) json_encode(
                 ['instruction' => $instruction, 'subject' => $subject, 'body' => $body],
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
@@ -159,7 +160,7 @@ class Composer extends Controller
         if (empty($answer['ok'])) {
             return $this->json(['error' => (string) ($answer['says'] ?? t('The language model did not answer.'))], 502);
         }
-        $written = self::parse((string) $answer['reply']);
+        $written = self::parse((string) $answer['reply'], $format);
         if ($written === null) {
             return $this->json(['error' => t('The language model did not answer with a message.')], 502);
         }
@@ -198,24 +199,30 @@ class Composer extends Controller
      * name to everybody.
      *
      * @param list<string> $fields The placeholders the form offers
+     * @param string $format 'html' for a rich-editor body, 'plain' for an ordinary textarea (an
+     *   SMS field, say) — asking for HTML there would hand its reader literal `<p>` tags (FW-604)
      */
-    public static function prompt(array $fields, string $language): string
+    public static function prompt(array $fields, string $language, string $format = 'html'): string
     {
         return 'You write e-mail messages for an administrator of a web application. '
-            . 'You get JSON with "instruction", "subject" and "body" (HTML). If there is an instruction, write the message it asks for; '
+            . 'You get JSON with "instruction", "subject" and "body" (' . ($format === 'plain' ? 'plain text' : 'HTML') . '). '
+            . 'If there is an instruction, write the message it asks for; '
             . 'otherwise improve the subject and the body as written — clearer, correct, the same meaning and tone. '
             . 'Placeholders in curly braces, such as ' . ($fields === [] ? '{firstname}' : implode(', ', $fields)) . ', are filled for each recipient later: '
             . 'keep every placeholder exactly as written, never fill one in, and use only those placeholders. '
             . ($language !== '' ? 'Write in the language "' . $language . '". ' : 'Write in the language of the existing text, or of the instruction. ')
-            . 'Answer with JSON only: {"subject": "...", "body": "..."}, the body as HTML with only p, strong, em, ul, ol, li and a.';
+            . ($format === 'plain'
+                ? 'Answer with JSON only: {"subject": "...", "body": "..."}, the body as plain text — no HTML tags at all.'
+                : 'Answer with JSON only: {"subject": "...", "body": "..."}, the body as HTML with only p, strong, em, ul, ol, li and a.');
     }
 
     /**
      * The model's answer as a subject and a clean body, or null when it is not one.
      *
+     * @param string $format 'plain' strips every tag instead of allowing the usual safe subset
      * @return array{subject: string, body: string}|null
      */
-    public static function parse(string $reply): ?array
+    public static function parse(string $reply, string $format = 'html'): ?array
     {
         $start = strpos($reply, '{');
         $end   = strrpos($reply, '}');
@@ -224,7 +231,8 @@ class Composer extends Controller
             return null;
         }
 
-        return ['subject' => trim(strip_tags((string) $data['subject'])), 'body' => SafeHtml::clean((string) $data['body'])];
+        return ['subject' => trim(strip_tags((string) $data['subject'])),
+            'body' => $format === 'plain' ? trim(strip_tags((string) $data['body'])) : SafeHtml::clean((string) $data['body'])];
     }
 
     /** The model client — a seam, so a test can give it a log of its own. */
