@@ -1362,6 +1362,12 @@ the foot now, undoing a scroll the reader only just made. `.pf-conv-scroll` also
 browser's own scroll anchoring (`overflow-anchor: none`), belt and braces against the same browser
 quietly moving the reader's position on its own account.
 
+Opening a conversation (and marking it read) runs once per conversation, not once per dock refresh:
+a prop computed from an expression (`id={conversation.id}` inside the dock, not a direct binding)
+can read as "changed" again with the exact same value whenever anything elsewhere in the dock's own
+list changes — a `loadedId` guard remembers which conversation actually opened, so an unrelated
+refresh does not reopen it, or send its read receipt again, each time.
+
 A theme puts the dock in its footer — the scaffolded themes do:
 
 ```php
