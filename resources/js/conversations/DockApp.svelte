@@ -257,7 +257,7 @@
     {#each layout.windows as w (w.id)}
         {#if byId[w.id]}
             <DockWindow {api} conversation={byId[w.id]} {me} {props} {customEmoji} {online} {avatars} minimised={w.min} focused={Boolean(w.focus)}
-                onminimise={() => minimise(w.id)} onclose={() => close(w.id)} onread={read} onerror={fail} />
+                onminimise={() => minimise(w.id)} onclose={() => close(w.id)} onread={read} onchange={refresh} onerror={fail} />
         {/if}
     {/each}
 </div>

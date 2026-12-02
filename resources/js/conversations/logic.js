@@ -102,6 +102,13 @@ export function dayKey(unix) {
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 }
 
+/** Minutes from `now` to the reader's own local midnight — "Mute until tomorrow" (FW-612). */
+export function minutesUntilTomorrow(now = new Date()) {
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+
+    return Math.max(1, Math.round((midnight.getTime() - now.getTime()) / 60000));
+}
+
 /** Text as HTML text, for a pending message's own preview — the server has not rendered it yet. */
 function escapeHtml(text) {
     return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

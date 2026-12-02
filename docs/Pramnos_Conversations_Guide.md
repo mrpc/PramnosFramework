@@ -1332,12 +1332,19 @@ each with what is unread; the launcher, with the count of everything unread (red
 for the reader), opens the list — the reader's conversations newest first, a filter by name, a new
 conversation (✎), the open channels to join, the application's links, and *Faces above the button*.
 A conversation opens in a small window at the foot of the page — its header has the whole page
-(↗, where the application has one), minimise and close — and as many windows sit side by side as
-the screen fits, three at most, one on a phone. **A new direct or group message opens its window
-by itself.** A face is put away with its × (on hover, or after a long press on a touch screen)
-until a newer message there, and nothing takes its place. The windows stay as they were from page
-to page, kept in the reader's browser — in step across every tab of it open at the same time, so
-one tab closing a window is not overwritten by another's own, older copy of what was open.
+(↗, where the application has one), a ⋮ menu, minimise and close — and as many windows sit side by
+side as the screen fits, three at most, one on a phone. **A new direct or group message opens its
+window by itself.** A face is put away with its × (on hover, or after a long press on a touch
+screen) until a newer message there, and nothing takes its place. The windows stay as they were
+from page to page, kept in the reader's browser — in step across every tab of it open at the same
+time, so one tab closing a window is not overwritten by another's own, older copy of what was open.
+
+**The ⋮ menu** reaches, for the conversation that window is on, every per-reader choice the JSON API
+already has: mute it (an hour, 8 hours, until tomorrow, or for good — `notify/{id}`'s `duration`,
+{@see Pramnos\Conversations\Conversations::mute()}), mark it read (`read/{id}`), star or unstar it
+(`star/{id}`), and — for anything but a direct conversation — rename it (`rename/{id}`) or leave it
+(`leave/{id}`), with an in-window confirmation rather than the browser's own. Nothing here is new on
+the server: the menu is client wiring over endpoints the JSON API already had.
 
 In a window: Enter sends, Shift+Enter is a new line; `@` suggests the conversation's people and
 its handles (`@here`, `@channel`, `@everyone` in the general one, the groups), `:` suggests emoji; files are picked, dropped or pasted, uploaded at once and sent

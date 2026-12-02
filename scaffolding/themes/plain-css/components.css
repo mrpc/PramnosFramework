@@ -1914,6 +1914,7 @@ a.pf-person:hover { background: var(--pf-subtle); }
     gap: 0.75rem;
 }
 .pf-conv-window {
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 20rem;

@@ -785,3 +785,17 @@ test('a real message drops its own pending placeholder, whichever of its two pat
         'a different text is not this placeholder\'s match');
     assert.deepEqual(dropOwnPending([message(1, 9, 50)], real).map((m) => m.id), [1], 'no pending message at all: nothing to drop');
 });
+
+/**
+ * "Mute until tomorrow" (FW-612) is minutes to the reader's own next local midnight — rounded, and
+ * never 0 (a mute that ends the instant it is set is no mute at all).
+ */
+test('minutesUntilTomorrow() is the minutes to the next local midnight', async () => {
+    // Arrange
+    const { minutesUntilTomorrow } = await load();
+
+    // Act & Assert
+    assert.equal(minutesUntilTomorrow(new Date(2026, 11, 2, 0, 0, 0)), 24 * 60, 'exactly midnight: a full day to the next one');
+    assert.equal(minutesUntilTomorrow(new Date(2026, 11, 2, 23, 59, 30)), 1, 'thirty seconds before midnight: rounds up to a minute, never 0');
+    assert.equal(minutesUntilTomorrow(new Date(2026, 11, 2, 12, 0, 0)), 12 * 60, 'noon: twelve hours left in the day');
+});
