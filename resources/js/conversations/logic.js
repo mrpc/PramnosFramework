@@ -364,6 +364,51 @@ export function keepSidebarPrefs(me, prefs, storage = globalThis.localStorage) {
     }
 }
 
+/**
+ * This reader's own choices about the floating dock, from this browser (FW-605): whether it shows
+ * at all, whether a direct or group message still opens its window by itself, and — when that
+ * should still happen for only a few people — who those are. Nothing kept, or nothing readable, is
+ * the dock as it starts: showing, opening by itself, for everybody.
+ *
+ * @returns {{off: boolean, autoOpenOff: boolean, vipOnly: number[]}}
+ */
+export function dockPrefs(me, storage = globalThis.localStorage) {
+    const start = { off: false, autoOpenOff: false, vipOnly: [] };
+    try {
+        const kept = JSON.parse(storage.getItem('pf-conv-dock-prefs:' + me) || 'null');
+
+        return kept && typeof kept === 'object' ? { ...start, ...kept } : start;
+    } catch {
+        return start;
+    }
+}
+
+/** Keep this reader's dock choices, for the next page; a browser that refuses keeps nothing. */
+export function keepDockPrefs(me, prefs, storage = globalThis.localStorage) {
+    try {
+        storage.setItem('pf-conv-dock-prefs:' + me, JSON.stringify(prefs));
+    } catch {
+        /* private window, or storage refused */
+    }
+}
+
+/**
+ * Whether a direct or group conversation that just got a message should open its own window —
+ * under this reader's own dock choices: never, where auto-open is off; for everybody, where no
+ * one is picked out; otherwise only where one of the people picked out is in it.
+ *
+ * @param {{members: number[]|null}} conversation
+ * @param {{autoOpenOff: boolean, vipOnly: number[]}} prefs
+ * @returns {boolean}
+ */
+export function shouldAutoOpen(conversation, prefs) {
+    if (prefs.autoOpenOff) {
+        return false;
+    }
+
+    return prefs.vipOnly.length === 0 || (conversation.members || []).some((id) => prefs.vipOnly.includes(id));
+}
+
 const DRAFT = (me) => 'pf-conv-draft:' + me + ':';
 
 /** What the reader left unsent in a conversation, from this browser, or ''. */

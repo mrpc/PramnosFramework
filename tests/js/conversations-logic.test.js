@@ -286,6 +286,49 @@ test('the sidebar\'s choices are kept per reader, and storage that fails is the 
 });
 
 /**
+ * The reader's own choices about the floating dock (FW-605) — showing at all, a message opening
+ * its own window by itself, and for whom — kept and read back the same way the sidebar's are:
+ * per reader, nothing kept or nothing readable is the dock as it starts.
+ */
+test('the dock\'s own choices — show it, open by itself, for whom — are kept per reader', async () => {
+    // Arrange
+    const { dockPrefs, keepDockPrefs } = await load();
+    const box = {};
+    const storage = { getItem: (k) => box[k] ?? null, setItem: (k, v) => { box[k] = v; } };
+    const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
+
+    // Act
+    keepDockPrefs(5, { off: true, autoOpenOff: true, vipOnly: [9] }, storage);
+    keepDockPrefs(5, { autoOpenOff: true }, broken);
+    box['pf-conv-dock-prefs:6'] = '{nope';
+
+    // Assert
+    assert.deepEqual(dockPrefs(5, storage), { off: true, autoOpenOff: true, vipOnly: [9] });
+    assert.deepEqual(dockPrefs(6, storage), { off: false, autoOpenOff: false, vipOnly: [] }, 'unreadable');
+    assert.deepEqual(dockPrefs(7, broken), { off: false, autoOpenOff: false, vipOnly: [] }, 'refused');
+});
+
+/**
+ * A new message opens its own window by itself unless the reader turned that off, or picked out
+ * only a few people it should still happen for — in which case it opens only where one of them is
+ * in the conversation, direct or group (FW-605).
+ */
+test('a new message opens its own window by itself, unless auto-open is off or the conversation has nobody picked out', async () => {
+    // Arrange
+    const { shouldAutoOpen } = await load();
+    const everybody = { autoOpenOff: false, vipOnly: [] };
+    const off = { autoOpenOff: true, vipOnly: [] };
+    const onlyNine = { autoOpenOff: false, vipOnly: [9] };
+
+    // Act & Assert
+    assert.equal(shouldAutoOpen({ members: [1, 2] }, everybody), true, 'nobody picked out: everybody');
+    assert.equal(shouldAutoOpen({ members: [1, 2] }, off), false, 'auto-open turned off entirely');
+    assert.equal(shouldAutoOpen({ members: [1, 9] }, onlyNine), true, 'one of the people picked out is in it');
+    assert.equal(shouldAutoOpen({ members: [1, 2] }, onlyNine), false, 'none of them are');
+    assert.equal(shouldAutoOpen({ members: null }, onlyNine), false, 'no members at all (a bot) picks out nobody');
+});
+
+/**
  * A draft is kept per reader and conversation, an empty one forgotten — and storage that refuses
  * keeps nothing, without an error in the composer.
  */

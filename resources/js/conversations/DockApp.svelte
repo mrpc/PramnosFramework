@@ -14,7 +14,7 @@
     import { t } from './t.js';
     import { installLightbox } from './lightbox.js';
     import { dismiss } from './dismiss.js';
-    import { dockLayout, sidebarPrefs, keepSidebarPrefs, withFormer, openWindow, minimiseWindow, keptWindows, sign } from './logic.js';
+    import { dockLayout, sidebarPrefs, keepSidebarPrefs, dockPrefs, keepDockPrefs, shouldAutoOpen, withFormer, openWindow, minimiseWindow, keptWindows, sign } from './logic.js';
 
     let { api, props } = $props();
 
@@ -35,6 +35,8 @@
     let width = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
     let known = null;                          // unread per conversation at the last reading
     let noFaces = $state(sidebarPrefs(me).noFaces);
+    // svelte-ignore state_referenced_locally
+    let prefs = $state(dockPrefs(me));
     // svelte-ignore state_referenced_locally
     const FACES = 'pf-conv-faces:' + me;
     let hidden = $state(kept(FACES, {}));      // { id: the newest message when it was put away }
@@ -99,7 +101,7 @@
             const arrived = known === null ? [] : answer.conversations
                 .filter((c) => c.members !== null && c.kind !== 'bot' && !c.muted && c.unread > (known[c.id] ?? 0));
             known = Object.fromEntries(answer.conversations.map((c) => [c.id, c.unread]));
-            arrived.forEach((c) => open(c.id, false));
+            arrived.filter((c) => shouldAutoOpen(c, prefs)).forEach((c) => open(c.id, false));
             // A window whose conversation the reader left is closed.
             windows = windows.filter((w) => answer.conversations.some((c) => c.id === w.id));
         } catch (err) {
@@ -138,6 +140,22 @@
     function setFaces(off) {
         noFaces = off;
         keepSidebarPrefs(me, { ...sidebarPrefs(me), noFaces: off });
+    }
+
+    /**
+     * How an application reaches the dock's own choices from a settings screen of its own (FW-605)
+     * — never a toggle the framework draws itself, since where it belongs, and what it is called,
+     * is the application's call: whether the dock shows at all, whether a message still opens its
+     * window by itself, and for whom, where that should only keep happening for a few people.
+     */
+    if (typeof window !== 'undefined') {
+        window.PfConversationsDock = {
+            prefs: () => ({ ...prefs }),
+            set: (patch) => {
+                prefs = { ...prefs, ...patch };
+                keepDockPrefs(me, prefs);
+            },
+        };
     }
 
     $effect(() => {
@@ -189,6 +207,7 @@
     });
 </script>
 
+{#if !prefs.off}
 <div class="pf-conv-dock-windows" bind:this={windowsBox}>
     {#each layout.windows as w (w.id)}
         {#if byId[w.id]}
@@ -231,4 +250,5 @@
 {/if}
 {#if error}
     <div class="pf-conv-toast pf-conv-dock-toast" role="alert">{error}</div>
+{/if}
 {/if}
