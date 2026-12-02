@@ -90,6 +90,7 @@ trait ConversationsProbe
         require_once ROOT . '/database/migrations/framework/conversations/2026_11_10_000002_add_app_to_conversation_clients.php';
         require_once ROOT . '/database/migrations/framework/notifications/2026_11_09_000002_add_client_to_pushsubscriptions.php';
         require_once ROOT . '/database/migrations/framework/core/2026_08_27_000001_create_usersettings_table.php';
+        require_once ROOT . '/database/migrations/framework/conversations/2026_12_02_000001_add_muted_until_to_conversation_members.php';
         if (!defined('LOG_PATH')) {
             define('LOG_PATH', ROOT . \DS . 'var');
         }
@@ -172,6 +173,8 @@ trait ConversationsProbe
             \Pramnos\Framework\Migrations\Notifications\AddClientToPushSubscriptions::class,
             // An account's own settings — the dock's own choices among them (FW-606).
             \Pramnos\Framework\Migrations\Core\CreateUsersettingsTable::class,
+            // A temporary mute, independent of the permanent one (FW-610).
+            \Pramnos\Framework\Migrations\Conversations\AddMutedUntilToConversationMembers::class,
         ]);
         $this->previous = Factory::getDatabase();
         $singleton      = &Factory::getDatabase();

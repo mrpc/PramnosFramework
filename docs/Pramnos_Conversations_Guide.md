@@ -44,9 +44,20 @@ Conversations::join($general, $nikos);          // an open one: a channel, a sys
 Conversations::add($finance, $nikos, $maria);   // a closed one or a group: by one of its members
 Conversations::leave($finance, $nikos);         // a dm cannot be left
 Conversations::notify($general, $nikos, 'mentions');   // all | mentions | none
-Conversations::mute($general, $nikos);
+Conversations::mute($general, $nikos);                              // for good
+Conversations::mute($general, $nikos, true, time() + 3600);         // an hour, leaving the permanent choice as it is
+Conversations::mute($general, $nikos, false);                       // for good again, and any mute still running with it
 Conversations::archive($group);                 // read, no longer written to
 ```
+
+**A temporary mute** (`$until`, a Unix timestamp) mutes only until then — the permanent choice
+(`mute()`/`notify()` without it) is left exactly as it already is, and once it passes, whatever was
+already on resumes by itself, with nothing to remember to undo. `member()['muted']` and
+`forPerson()`'s own `muted` already account for one still running, the same single source of truth
+{@see \Pramnos\Conversations\Notify::recipients()} reads for who a message notifies — so a snooze
+suppresses the bell and a push exactly as a permanent mute does, not only a client-side badge.
+Un-muting for good (no `$until`) also clears a mute still running: asking to hear from it again
+means exactly that.
 
 | kind      | who is in it                    | who reads it                          |
 |-----------|---------------------------------|---------------------------------------|
@@ -1574,7 +1585,7 @@ described by its docblock, and it answers as it is, with its own `me()`:
 | `read/{id}` | POST | `message` | `{ok}` — the conversation's notifications in the reader's bell are read too |
 | `threadread/{root}` | POST | `message` | `{ok}` — a thread's own read point (FW-498), separate from the conversation's; told as `thread.read`, not `conversation.read`; 404 to a message that no longer exists |
 | `unread/{id}` | POST | `message` | `{ok}` — unread from that message on, a reply from its root; 404 to somebody not in it |
-| `notify/{id}` | POST | `notify` (`all`, `mentions`, `none`), `muted` | `{ok}` |
+| `notify/{id}` | POST | `notify` (`all`, `mentions`, `none`), `muted`, `duration` (minutes — a temporary mute; `muted` is ignored while it is given and positive) | `{ok}` |
 | `star/{id}` | POST | `on`, `before` | `{ok}` — `before`, a starred conversation it is placed before, in the reader's own order |
 | `starorder` | POST | `ids[]` | `{ok}` — the reader's own order of their starred conversations, all at once; ids not theirs let be |
 | `save/{id}` | POST | `on` | `{ok}` — a message kept for later, or let go |

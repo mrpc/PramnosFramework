@@ -949,4 +949,37 @@ class ConversationsTest extends TestCase
         $this->assertNotNull($loaded, 'the id RETURNING handed back must be the row that was just written');
         $this->assertSame('πρώτο μήνυμα', $loaded['body'] ?? null);
     }
+
+    /**
+     * A temporary mute (FW-610): `mute($id, $person, true, $until)` mutes only until `$until`, not
+     * for good — `member()['muted']` and `forPerson()`'s own `muted` agree it is muted while that
+     * holds, and stop agreeing once it is in the past, without anybody having un-muted it by hand.
+     * The permanent `muted` column is left exactly as it was by a temporary mute, and a real
+     * un-mute (no `$until`) clears a temporary one still running too.
+     */
+    #[DataProvider('databases')]
+    public function testATemporaryMuteExpiresByItselfWithoutTouchingThePermanentOne(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $this->team();
+        [$eleni, $maria] = [$this->ids['eleni'], $this->ids['maria']];
+        $general = Conversations::create('channel', 'general', [$maria], $eleni);
+
+        // Act
+        Conversations::mute($general, $maria, true, time() + 3600);           // snoozed an hour
+        $whileSnoozed = Conversations::member($general, $maria)['muted'];
+        $sidebarWhileSnoozed = Conversations::forPerson($maria)[0]['muted'];
+        Conversations::mute($general, $maria, true, time() - 10);             // already in the past: as if never snoozed
+        $afterExpiry = Conversations::member($general, $maria)['muted'];
+        Conversations::mute($general, $maria, true, time() + 3600);
+        Conversations::mute($general, $maria, false);                        // a real un-mute, no $until
+        $afterUnmute = Conversations::member($general, $maria)['muted'];
+
+        // Assert
+        $this->assertTrue($whileSnoozed, 'muted while the snooze still runs');
+        $this->assertTrue($sidebarWhileSnoozed, 'forPerson() agrees: the same single source of truth');
+        $this->assertFalse($afterExpiry, 'an expired snooze is not muted any more, by itself');
+        $this->assertFalse($afterUnmute, 'un-muting for good also clears a snooze still running');
+    }
 }

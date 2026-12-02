@@ -174,6 +174,31 @@ class NotifyTest extends TestCase
     }
 
     /**
+     * A temporary mute (FW-610) suppresses a plain message exactly as a permanent one does, while
+     * it still runs — and stops, by itself, once it has passed, with nothing left muted behind it.
+     */
+    #[DataProvider('databases')]
+    public function testATemporaryMuteSuppressesAPlainMessageUntilItExpires(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        [$eleni, $maria] = [$this->ids['eleni'], $this->ids['maria']];
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30];
+        $ops = Conversations::create('channel', 'ops', [$maria], $eleni);
+        Conversations::notify($ops, $maria, 'all');            // everything, were it not for the mute below
+        Conversations::mute($ops, $maria, true, time() + 3600);
+
+        // Act
+        $whileSnoozed = $this->recipients(Messages::post($ops, $eleni, 'πρώτο'));
+        Conversations::mute($ops, $maria, true, time() - 10);
+        $afterExpiry = $this->recipients(Messages::post($ops, $eleni, 'δεύτερο'));
+
+        // Assert
+        $this->assertSame([], $whileSnoozed, 'muted while the snooze still runs, same as a permanent mute');
+        $this->assertSame([$maria => 'message'], $afterExpiry, 'an expired snooze tells her again, by itself');
+    }
+
+    /**
      * The application's `quiet` hook pauses somebody: they are not told, and the message's writer
      * sees them as paused; "Notify anyway" tells them once, past the pause — only by the writer,
      * only somebody it addressed and paused.

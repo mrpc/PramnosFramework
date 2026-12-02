@@ -235,8 +235,18 @@ final class Conversations
         $row = self::members_()->where('conversationid', $id)->where('participanttype', 'user')->where('participantid', $person)
             ->whereNull('leftat')->limit(1)->getAllOrFail()[0] ?? null;
 
-        return $row === null ? null : ['role' => (string) $row['role'], 'lastReadId' => (int) $row['lastreadid'], 'muted' => (bool) $row['muted'],
+        return $row === null ? null : ['role' => (string) $row['role'], 'lastReadId' => (int) $row['lastreadid'],
+            'muted' => self::effectivelyMuted((bool) $row['muted'], $row['muted_until'] ?? null),
             'notify' => (string) $row['notify'], 'joinedAt' => (int) $row['joinedat']];
+    }
+
+    /**
+     * Whether a conversation is muted right now — permanently, or a temporary mute
+     * (`muted_until`, FW-610) still running; the permanent choice is untouched by one running out.
+     */
+    public static function effectivelyMuted(bool $muted, $until): bool
+    {
+        return $muted || ($until !== null && (int) $until > time());
     }
 
     /** Who is in a conversation now, by account id. @return list<int> */
@@ -342,10 +352,17 @@ final class Conversations
         self::members_()->where('conversationid', $id)->where('participanttype', 'user')->where('participantid', $person)->update(['notify' => $notify]);
     }
 
-    /** Mute a conversation for somebody, or not. */
-    public static function mute(int $id, int $person, bool $muted = true): void
+    /**
+     * Mute a conversation for somebody, or not — `$until` (a Unix timestamp) mutes only until
+     * then, leaving the permanent choice exactly as it already is, instead of muting for good
+     * (FW-610): once it passes, whatever notifications were already on resume by themselves, with
+     * nothing to remember to undo. Un-muting for good (`$muted` false, no `$until`) also clears any
+     * temporary mute still running — asking to hear from it again means exactly that.
+     */
+    public static function mute(int $id, int $person, bool $muted = true, ?int $until = null): void
     {
-        self::members_()->where('conversationid', $id)->where('participanttype', 'user')->where('participantid', $person)->update(['muted' => $muted ? 1 : 0]);
+        $update = $until !== null ? ['muted_until' => $until] : ['muted' => $muted ? 1 : 0] + ($muted ? [] : ['muted_until' => null]);
+        self::members_()->where('conversationid', $id)->where('participanttype', 'user')->where('participantid', $person)->update($update);
     }
 
     /**
@@ -533,8 +550,9 @@ final class Conversations
         $db   = self::db();
         $rows = $db->queryBuilder()->table('chat.conversation_members AS m')
             ->join('chat.conversations AS c', 'c.conversationid', '=', 'm.conversationid')
-            // starorder where the migration has run: the list still opens before it.
-            ->select(['c.*', 'm.lastreadid', 'm.muted', 'm.notify', 'm.starred', ...($db->schema()->hasColumn('chat.conversation_members', 'starorder') ? ['m.starorder'] : [])])
+            // starorder/muted_until where the migration has run: the list still opens before it.
+            ->select(['c.*', 'm.lastreadid', 'm.muted', 'm.notify', 'm.starred', ...($db->schema()->hasColumn('chat.conversation_members', 'starorder') ? ['m.starorder'] : []),
+                ...($db->schema()->hasColumn('chat.conversation_members', 'muted_until') ? ['m.muted_until'] : [])])
             ->where('m.participanttype', 'user')->where('m.participantid', $person)->whereNull('m.leftat')
             // An archived one leaves the lists: browse(…, archived: true) finds it.
             ->whereNull('c.archivedat')
@@ -557,7 +575,8 @@ final class Conversations
         $out = [];
         foreach ($rows as $row) {
             $id = (int) $row['conversationid'];
-            $out[] = self::row($row) + ['unread' => $unread[$id] ?? 0, 'mentions' => $mentions[$id] ?? 0, 'muted' => (bool) $row['muted'], 'starred' => (bool) ($row['starred'] ?? false),
+            $out[] = self::row($row) + ['unread' => $unread[$id] ?? 0, 'mentions' => $mentions[$id] ?? 0,
+                'muted' => self::effectivelyMuted((bool) $row['muted'], $row['muted_until'] ?? null), 'starred' => (bool) ($row['starred'] ?? false),
                 'starOrder' => !empty($row['starred']) && isset($row['starorder']) ? (int) $row['starorder'] : null, 'notify' => (string) $row['notify'],
                 'lastReadId' => (int) $row['lastreadid'], 'members' => in_array($row['kind'], self::PERSONAL, true) ? ($members[$id] ?? []) : null];
         }

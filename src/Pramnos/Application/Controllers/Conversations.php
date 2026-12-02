@@ -59,7 +59,7 @@ use Pramnos\Http\Response;
  * | `preview` | GET | `name` | a preview card's picture, kept here so a reader's browser never asks the other site |
  * | `read/{id}` | POST | `message` | `{ok}` |
  * | `unread/{id}` | POST | `message` | `{ok}`: unread from that message on (a reply: from its root) |
- * | `notify/{id}` | POST | `notify` (all, mentions, none), `muted` | `{ok}` |
+ * | `notify/{id}` | POST | `notify` (all, mentions, none), `muted`, `duration` (minutes — mutes only this long; `muted` is ignored while it is given and positive) | `{ok}` |
  * | `star/{id}` | POST | `on`, `before` | `{ok}` — `before`, a starred conversation it is placed before, in the reader's own order |
  * | `starorder` | POST | `ids[]` | `{ok}`: the reader's own order of their starred conversations, all at once; ids not theirs are let be |
  * | `active` | POST | `client`, `idle`, `front`, `locked` | `{ok}`: this client is where the person is, so a message is notified here alone |
@@ -1111,7 +1111,12 @@ class Conversations extends Controller
             if ($this->in('notify') !== null) {
                 Store::notify($this->id(), (int) $me->userid, (string) $this->in('notify'));
             }
-            if ($this->in('muted') !== null) {
+            $duration = (int) $this->in('duration');
+            if ($this->in('duration') !== null && $duration > 0) {
+                // Muted only for this long (FW-610): the permanent choice — on, as given here, or
+                // whatever it already was — is untouched, and resumes by itself once it passes.
+                Store::mute($this->id(), (int) $me->userid, true, time() + $duration * 60);
+            } elseif ($this->in('muted') !== null) {
                 Store::mute($this->id(), (int) $me->userid, $this->flag('muted'));
             }
 

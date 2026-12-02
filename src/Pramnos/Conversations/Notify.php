@@ -219,16 +219,19 @@ final class Notify
     }
 
     /**
-     * Each member's setting for a conversation.
+     * Each member's setting for a conversation — `muted` already accounts for a temporary mute
+     * still running (`muted_until`, FW-610), not only the permanent one.
      *
      * @return array<int, array{0: string, 1: bool}> [notify, muted], by person
      */
     private static function settings(int $conversationId): array
     {
-        $out = [];
-        foreach (Conversations::db()->queryBuilder()->table('chat.conversation_members')->select(['participantid', 'notify', 'muted'])
+        $db       = Conversations::db();
+        $hasUntil = $db->schema()->hasColumn('chat.conversation_members', 'muted_until');
+        $out      = [];
+        foreach ($db->queryBuilder()->table('chat.conversation_members')->select(['participantid', 'notify', 'muted', ...($hasUntil ? ['muted_until'] : [])])
             ->where('conversationid', $conversationId)->where('participanttype', 'user')->whereNull('leftat')->getAllOrFail() as $row) {
-            $out[(int) $row['participantid']] = [(string) $row['notify'], (bool) $row['muted']];
+            $out[(int) $row['participantid']] = [(string) $row['notify'], Conversations::effectivelyMuted((bool) $row['muted'], $row['muted_until'] ?? null)];
         }
 
         return $out;

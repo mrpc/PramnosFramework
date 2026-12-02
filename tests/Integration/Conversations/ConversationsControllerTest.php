@@ -581,6 +581,35 @@ class ConversationsControllerTest extends TestCase
     }
 
     /**
+     * `notify/{id}` with `duration` mutes only that many minutes, leaving the permanent `muted`
+     * untouched — so a `muted` sent alongside it is ignored while `duration` is given and positive
+     * — and a `duration` of 0 (or missing) falls back to `muted`'s own, permanent behaviour.
+     */
+    #[DataProvider('databases')]
+    public function testNotifyWithADurationMutesOnlyThatLong(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        [$eleni, $maria] = [$this->ids['eleni'], $this->ids['maria']];
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30];
+        Application::getInstance()->applicationInfo['features'] = ['conversations'];
+        $ops = Conversations::create('channel', 'ops', [$maria], $eleni);
+
+        // Act
+        $this->ask('maria', 'notify', $ops, ['muted' => false, 'duration' => 60]);
+        $snoozed = Conversations::member($ops, $maria)['muted'];
+        $this->ask('maria', 'notify', $ops, ['duration' => 0, 'muted' => true]);
+        $permanent = Conversations::member($ops, $maria)['muted'];
+        $this->ask('maria', 'notify', $ops, ['muted' => false]);
+        $unmuted = Conversations::member($ops, $maria)['muted'];
+
+        // Assert
+        $this->assertTrue($snoozed, 'duration mutes, ignoring the false muted sent alongside it');
+        $this->assertTrue($permanent, 'duration 0: falls back to the permanent muted it was sent with');
+        $this->assertFalse($unmuted, 'a real un-mute, no duration at all');
+    }
+
+    /**
      * Scheduling over HTTP: a message kept for later is listed for its writer, changed, let go of;
      * a time not in the future is a mistake, somebody else's scheduled message is not found.
      */
