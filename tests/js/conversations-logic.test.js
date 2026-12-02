@@ -815,3 +815,40 @@ test('pageLink() opens the same tab, or a named popup where the reader prefers t
     assert.deepEqual(pageLink('/admin/Conversations?area=1', true), { href: '/admin/Conversations?area=1&window=1', target: 'pf-conversations' },
         'an existing query string is joined with &, not broken');
 });
+
+/**
+ * FW-614: the emoji picker must clamp inside the nearest clipping ancestor (a Dock window), not
+ * the browser viewport -- otherwise it can land visually detached from a small floating window,
+ * over whatever sits behind it.
+ */
+test('pickerPlacement() clamps inside the given bounds, not the viewport', async () => {
+    // Arrange: a Dock window's small clipping box, far from the edge of a much larger viewport.
+    const { pickerPlacement } = await load();
+    const bounds = { top: 400, left: 600, right: 920, bottom: 800 };
+    const panel = { width: 260, height: 300 };
+
+    // Act: an anchor near the bottom of that small box -- plenty of room in the viewport below it,
+    // none left inside the box itself.
+    const anchor = { top: 740, bottom: 760, left: 650 };
+    const { top, left } = pickerPlacement(anchor, panel, bounds);
+
+    // Assert: placed above the anchor, inside the box's own top edge -- not off at
+    // anchor.bottom + 4 (760), which a viewport-only calculation would have allowed.
+    assert.equal(top, 740 - 300 - 4);
+    assert.ok(top >= bounds.top, 'never above the clipping box\'s own top edge');
+    assert.ok(left >= bounds.left && left + panel.width <= bounds.right, 'kept within the box horizontally too');
+});
+
+test('pickerPlacement() falls back to below the anchor when there is room', async () => {
+    // Arrange
+    const { pickerPlacement } = await load();
+    const bounds = { top: 0, left: 0, right: 1200, bottom: 900 };
+    const anchor = { top: 100, bottom: 120, left: 50 };
+
+    // Act
+    const { top, left } = pickerPlacement(anchor, { width: 260, height: 300 }, bounds);
+
+    // Assert
+    assert.equal(top, 120 + 4);
+    assert.equal(left, 50);
+});

@@ -679,7 +679,10 @@ Messages::react($id, $maria, ':our-heart:');
   closes them itself. The GIF and emoji pickers are never open together.
 - **The pickers.** A message's reaction picker floats over the page beside its button, opening
   upward where there is no room below, so the message list neither clips it nor scrolls. Scrolling
-  closes it, and a click outside closes any picker.
+  closes it, and a click outside closes any picker. The room it checks is its nearest clipping
+  ancestor (`overflow` other than `visible`) — a Dock window, say — not the browser viewport, so
+  inside a small floating window the picker stays over that window rather than landing wherever
+  the full page would have room; it re-checks on resize as well as when it first opens.
 - **Permissions.** Whoever uses the conversations may use the emoji. Managing them takes
   `admin.chat.emoji` (`Access::managesEmoji()`), which only a superuser has by default. Each change
   is written to the audit log (`conversations.emoji_*`).

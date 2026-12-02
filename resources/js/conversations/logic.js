@@ -647,6 +647,25 @@ export function gifCommand(text, enabled) {
  * @param {{kind: string, slug?: string|null, image?: string|null, members?: number[]}} c
  * @returns {{image: string}|{text: string}}
  */
+/**
+ * Where the emoji picker floats beside its anchor: below it, or above where `bounds` has no room
+ * below — `bounds` is the nearest ancestor that actually clips (a Dock window), not the viewport,
+ * so the picker lands over its own small window rather than wherever the full page has room.
+ *
+ * @param {{top: number, bottom: number, left: number}} anchor
+ * @param {{width: number, height: number}} panel
+ * @param {{top: number, left: number, right: number, bottom: number}} bounds
+ * @returns {{top: number, left: number}}
+ */
+export function pickerPlacement(anchor, panel, bounds) {
+    const top = anchor.bottom + panel.height + 8 > bounds.bottom
+        ? Math.max(bounds.top + 8, anchor.top - panel.height - 4)
+        : anchor.bottom + 4;
+    const left = Math.max(bounds.left + 8, Math.min(anchor.left, bounds.right - panel.width - 8));
+
+    return { top, left };
+}
+
 export function sign(c) {
     if (c.image && c.kind !== 'dm') {
         return { image: c.image };

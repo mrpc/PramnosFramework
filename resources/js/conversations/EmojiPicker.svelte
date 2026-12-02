@@ -14,6 +14,7 @@
      */
     import { t } from './t.js';
     import { CATEGORIES, searchEmoji, frequentEmoji, rememberEmoji } from './emoji-data.js';
+    import { pickerPlacement } from './logic.js';
 
     let { onpick, onclose, custom = {}, shortcodes = {}, anchor = null } = $props();
 
@@ -40,16 +41,51 @@
         search?.focus();
     });
 
-    // Floating beside its anchor: below it, or above where the window has no room below.
-    $effect(() => {
+    /**
+     * The nearest ancestor that actually clips its content (a Dock window's `.pf-conv-window`,
+     * `overflow:hidden`) — or the viewport, for the full page where nothing does. Placing the
+     * picker against `window.innerHeight/innerWidth` alone put it outside a small floating window
+     * that clips: visually detached from it, over whatever sits behind.
+     */
+    function clipBounds(el) {
+        let node = el?.parentElement;
+        while (node && node !== document.body) {
+            const style = getComputedStyle(node);
+            if (/(auto|hidden|scroll|clip)/.test(style.overflow + style.overflowX + style.overflowY)) {
+                return node.getBoundingClientRect();
+            }
+            node = node.parentElement;
+        }
+        return { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+    }
+
+    // Floating beside its anchor: below it, or above where the clipping ancestor has no room below.
+    function place_() {
         if (!anchor || !panel) {
             return;
         }
         const at = anchor.getBoundingClientRect();
-        const height = panel.offsetHeight;
-        const top = at.bottom + height + 8 > window.innerHeight ? Math.max(8, at.top - height - 4) : at.bottom + 4;
-        const left = Math.max(8, Math.min(at.left, window.innerWidth - panel.offsetWidth - 8));
+        const bounds = clipBounds(anchor);
+        const { top, left } = pickerPlacement(at, { width: panel.offsetWidth, height: panel.offsetHeight }, bounds);
         place = `position:fixed;top:${top}px;left:${left}px;z-index:1000`;
+    }
+
+    $effect(() => {
+        place_();
+    });
+
+    // Re-placed on resize/scroll too, not only when anchor/panel first appear.
+    $effect(() => {
+        if (!anchor || !panel) {
+            return;
+        }
+        window.addEventListener('resize', place_);
+        window.addEventListener('scroll', place_, true);
+
+        return () => {
+            window.removeEventListener('resize', place_);
+            window.removeEventListener('scroll', place_, true);
+        };
     });
 
     // A click outside closes it; so does scrolling, for one floating beside a list.
