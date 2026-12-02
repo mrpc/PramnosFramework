@@ -322,7 +322,9 @@
         }
         notes = [...notes, { key: Date.now() + Math.random(), ...reply }];
         await tick();
-        bottom();
+        if (atBottom()) {
+            bottom();
+        }
     }
 
     /** Tell the others the reader is typing, here or in the open thread. */
