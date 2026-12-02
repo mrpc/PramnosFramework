@@ -1399,7 +1399,7 @@ a.pf-person:hover { background: var(--pf-subtle); }
 .pf-conv-main:has(> .pf-conv-thread) { grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); }
 
 .pf-conv-body { display: flex; flex-direction: column; min-height: 0; grid-column: 1; }
-.pf-conv-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem 0 0.75rem; }
+.pf-conv-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 0.5rem 0 0.75rem; }
 .pf-conv-start, .pf-conv-empty { padding: 2rem var(--pf-conv-gutter) 1rem; }
 .pf-conv-start { padding: 1rem var(--pf-conv-gutter) 0.25rem; }
 .pf-conv-start .pf-conv-start-title { font-size: 1rem; }
