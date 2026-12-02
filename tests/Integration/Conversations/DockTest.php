@@ -52,10 +52,30 @@ class DockTest extends TestCase
         $kept2 = Dock::setPrefs($maria, ['vipOnly' => [7, 9]]);
 
         // Assert
-        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => []], $start, 'nothing kept yet: the dock as it starts');
-        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => []], $kept, 'off alone, merged over the defaults');
+        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5], $start, 'nothing kept yet: the dock as it starts');
+        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5], $kept, 'off alone, merged over the defaults');
         $this->assertSame($kept, $again, 'read back exactly as it was set, on the account — not a different in-memory copy');
-        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9]], $kept2, 'a later merge keeps what an earlier one set, changing only its own key');
+        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9], 'snoozeMinutes' => 5], $kept2, 'a later merge keeps what an earlier one set, changing only its own key');
+    }
+
+    /**
+     * Closing a window by hand holds its own auto-open back for `snoozeMinutes` minutes (FW-608);
+     * 0 is kept as given — no holding back at all, same as before this choice existed.
+     */
+    #[DataProvider('databases')]
+    public function testSnoozeMinutesIsKeptLikeTheOtherChoices(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $maria = $this->realUser('maria');
+
+        // Act
+        $longer = Dock::setPrefs($maria, ['snoozeMinutes' => 30]);
+        $never  = Dock::setPrefs($maria, ['snoozeMinutes' => 0]);
+
+        // Assert
+        $this->assertSame(30, $longer['snoozeMinutes']);
+        $this->assertSame(0, $never['snoozeMinutes'], 'zero is a real choice: never hold the window back');
     }
 
     /**
@@ -74,7 +94,7 @@ class DockTest extends TestCase
         $props = Client::props($maria, 'dock');
 
         // Assert
-        $this->assertSame(['off' => false, 'autoOpenOff' => true, 'vipOnly' => []], $props['dockPrefs']);
+        $this->assertSame(['off' => false, 'autoOpenOff' => true, 'vipOnly' => [], 'snoozeMinutes' => 5], $props['dockPrefs']);
     }
 
     /**
@@ -92,12 +112,13 @@ class DockTest extends TestCase
         $props = Client::props($this->user('maria'), 'dock');
 
         // Assert
-        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => []], $props['dockPrefs']);
+        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5], $props['dockPrefs']);
     }
 
     /**
      * The endpoint itself: read as they are without a patch, merge one in with any of `off`,
-     * `autoOpenOff`, `vipOnly[]` — and it is the account's own, kept for the next device too.
+     * `autoOpenOff`, `vipOnly[]`, `snoozeMinutes` — and it is the account's own, kept for the next
+     * device too. A negative minutes is clamped to 0, not stored as a meaningless negative.
      */
     #[DataProvider('databases')]
     public function testTheEndpointReadsAndMergesOnTheAccount(string $type, string $host, int $port, string $user): void
@@ -109,14 +130,16 @@ class DockTest extends TestCase
         $maria = $this->realUser('maria');
 
         // Act
-        $read  = $this->ask($maria, 'dockprefs', []);
-        $set   = $this->ask($maria, 'dockprefs', ['off' => true, 'vipOnly' => ['7', '9']]);
-        $again = $this->ask($maria, 'dockprefs', []);
+        $read     = $this->ask($maria, 'dockprefs', []);
+        $set      = $this->ask($maria, 'dockprefs', ['off' => true, 'vipOnly' => ['7', '9'], 'snoozeMinutes' => '15']);
+        $again    = $this->ask($maria, 'dockprefs', []);
+        $negative = $this->ask($maria, 'dockprefs', ['snoozeMinutes' => -5]);
 
         // Assert
-        $this->assertSame(['prefs' => ['off' => false, 'autoOpenOff' => false, 'vipOnly' => []]], $read['body'], 'nothing kept: read as the defaults');
-        $this->assertSame(['prefs' => ['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9]]], $set['body'], 'vipOnly coerced to ints');
+        $this->assertSame(['prefs' => ['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5]], $read['body'], 'nothing kept: read as the defaults');
+        $this->assertSame(['prefs' => ['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9], 'snoozeMinutes' => 15]], $set['body'], 'vipOnly and snoozeMinutes coerced to ints');
         $this->assertSame($set['body'], $again['body'], 'kept on the account, read back without re-sending it');
+        $this->assertSame(0, $negative['body']['prefs']['snoozeMinutes'], 'a negative minutes is clamped to 0');
     }
 
     /** The controller as `$name` asks `dockprefs`, with this body. */

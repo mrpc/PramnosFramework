@@ -14,7 +14,7 @@
     import { t } from './t.js';
     import { installLightbox } from './lightbox.js';
     import { dismiss } from './dismiss.js';
-    import { dockLayout, sidebarPrefs, keepSidebarPrefs, dockPrefs, keepDockPrefs, shouldAutoOpen, withFormer, openWindow, minimiseWindow, keptWindows, sign } from './logic.js';
+    import { dockLayout, sidebarPrefs, keepSidebarPrefs, dockPrefs, keepDockPrefs, shouldAutoOpen, isSnoozed, snoozeAfterClose, liftSnooze, withFormer, openWindow, minimiseWindow, keptWindows, sign } from './logic.js';
 
     let { api, props } = $props();
 
@@ -44,6 +44,8 @@
     const FACES = 'pf-conv-faces:' + me;
     let hidden = $state(kept(FACES, {}));      // { id: the newest message when it was put away }
     let armed = $state(null);                  // the face a long press showed the × of
+    const SNOOZE = 'pf-conv-dock-snooze:' + me;
+    let snoozed = $state(kept(SNOOZE, {}));    // { id: the Unix millisecond a closed window's snooze ends }
 
     const byId = $derived(Object.fromEntries(conversations.map((c) => [c.id, c])));
     const layout = $derived(dockLayout(conversations, windows, width, hidden));
@@ -104,7 +106,7 @@
             const arrived = known === null ? [] : answer.conversations
                 .filter((c) => c.members !== null && c.kind !== 'bot' && !c.muted && c.unread > (known[c.id] ?? 0));
             known = Object.fromEntries(answer.conversations.map((c) => [c.id, c.unread]));
-            arrived.filter((c) => shouldAutoOpen(c, prefs)).forEach((c) => open(c.id, false));
+            arrived.filter((c) => shouldAutoOpen(c, prefs) && !isSnoozed(c.id, snoozed)).forEach((c) => open(c.id, false));
             // A window whose conversation the reader left is closed.
             windows = windows.filter((w) => answer.conversations.some((c) => c.id === w.id));
         } catch (err) {
@@ -112,15 +114,31 @@
         }
     }
 
-    /** Open a conversation's window — or bring it up; `focus` also expands it. */
+    /** Open a conversation's window — or bring it up; `focus` also expands it, and lifts its snooze. */
     function open(id, focus = true) {
         listOpen = false;
+        if (focus) {
+            snoozed = liftSnooze(id, snoozed);
+            keepSnoozed();
+        }
         // Opened by the person: its box takes the focus. Opened by a message arriving: it does not.
         windows = openWindow(windows, id, focus);
     }
 
+    /** Closed by hand: its window goes, and its auto-open holds back for `prefs.snoozeMinutes` (FW-608). */
     function close(id) {
         windows = windows.filter((w) => w.id !== id);
+        snoozed = snoozeAfterClose(id, snoozed, prefs.snoozeMinutes);
+        keepSnoozed();
+    }
+
+    /** Keep the snoozes as they are, for the next page; a browser that refuses keeps nothing. */
+    function keepSnoozed() {
+        try {
+            window.localStorage.setItem(SNOOZE, JSON.stringify(snoozed));
+        } catch {
+            /* private window, or storage refused */
+        }
     }
 
     function minimise(id) {

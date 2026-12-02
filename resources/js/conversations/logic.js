@@ -366,14 +366,15 @@ export function keepSidebarPrefs(me, prefs, storage = globalThis.localStorage) {
 
 /**
  * This reader's own choices about the floating dock, from this browser (FW-605): whether it shows
- * at all, whether a direct or group message still opens its window by itself, and — when that
- * should still happen for only a few people — who those are. Nothing kept, or nothing readable, is
- * the dock as it starts: showing, opening by itself, for everybody.
+ * at all, whether a direct or group message still opens its window by itself, when that should
+ * still happen for only a few people — who those are, and for how long closing a window by hand
+ * holds its own auto-open back (FW-608). Nothing kept, or nothing readable, is the dock as it
+ * starts: showing, opening by itself, for everybody, five minutes after a close.
  *
- * @returns {{off: boolean, autoOpenOff: boolean, vipOnly: number[]}}
+ * @returns {{off: boolean, autoOpenOff: boolean, vipOnly: number[], snoozeMinutes: number}}
  */
 export function dockPrefs(me, storage = globalThis.localStorage) {
-    const start = { off: false, autoOpenOff: false, vipOnly: [] };
+    const start = { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5 };
     try {
         const kept = JSON.parse(storage.getItem('pf-conv-dock-prefs:' + me) || 'null');
 
@@ -407,6 +408,35 @@ export function shouldAutoOpen(conversation, prefs) {
     }
 
     return prefs.vipOnly.length === 0 || (conversation.members || []).some((id) => prefs.vipOnly.includes(id));
+}
+
+/**
+ * Whether a conversation's window is snoozed (FW-608): closed by the reader's own × a moment ago,
+ * so a message arriving since does not reopen it by itself until this holds back — the counter and
+ * the face above the button still update as ever, only the window stays put.
+ *
+ * @param {number} id
+ * @param {Record<number, number>} snoozed Conversation id → the Unix millisecond its snooze ends
+ * @returns {boolean}
+ */
+export function isSnoozed(id, snoozed, now = Date.now()) {
+    return (snoozed[id] || 0) > now;
+}
+
+/** Snooze a conversation's auto-open after its window is closed by hand; `snoozeMinutes` 0 is no snooze at all. */
+export function snoozeAfterClose(id, snoozed, snoozeMinutes, now = Date.now()) {
+    return snoozeMinutes > 0 ? { ...snoozed, [id]: now + snoozeMinutes * 60000 } : snoozed;
+}
+
+/** Lift a conversation's snooze — opened by hand, so a message arriving after may open its window again. */
+export function liftSnooze(id, snoozed) {
+    if (!(id in snoozed)) {
+        return snoozed;
+    }
+    const rest = { ...snoozed };
+    delete rest[id];
+
+    return rest;
 }
 
 const DRAFT = (me) => 'pf-conv-draft:' + me + ':';

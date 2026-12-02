@@ -51,15 +51,17 @@ final class Dock
     }
 
     /**
-     * This reader's own dock choices (FW-606) — `off`, `autoOpenOff`, `vipOnly` — kept on the
-     * account, so they follow to any other computer, the same as the account's other settings.
-     * Nothing kept yet is the dock exactly as it starts: showing, opening by itself, for everybody.
+     * This reader's own dock choices (FW-606) — `off`, `autoOpenOff`, `vipOnly`, and the minutes a
+     * window closed by hand holds its own auto-open back (`snoozeMinutes`, FW-608; 0 is no holding
+     * back at all) — kept on the account, so they follow to any other computer, the same as the
+     * account's other settings. Nothing kept yet is the dock exactly as it starts: showing, opening
+     * by itself, for everybody, five minutes after a close.
      *
-     * @return array{off: bool, autoOpenOff: bool, vipOnly: list<int>}
+     * @return array{off: bool, autoOpenOff: bool, vipOnly: list<int>, snoozeMinutes: int}
      */
     public static function prefs(object $me): array
     {
-        $start = ['off' => false, 'autoOpenOff' => false, 'vipOnly' => []];
+        $start = ['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5];
         // $me is "whoever is asking" throughout Client::props() and is not always a full
         // \Pramnos\User\User (a lighter stand-in is enough everywhere else it is used).
         $kept = method_exists($me, 'getSetting') ? $me->getSetting('conversations.dock') : null;
@@ -71,7 +73,7 @@ final class Dock
      * Merge a change into this reader's dock choices and keep it on the account.
      *
      * @param array<string, mixed> $patch
-     * @return array{off: bool, autoOpenOff: bool, vipOnly: list<int>}
+     * @return array{off: bool, autoOpenOff: bool, vipOnly: list<int>, snoozeMinutes: int}
      */
     public static function setPrefs(object $me, array $patch): array
     {

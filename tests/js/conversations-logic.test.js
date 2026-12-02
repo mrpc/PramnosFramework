@@ -303,9 +303,35 @@ test('the dock\'s own choices — show it, open by itself, for whom — are kept
     box['pf-conv-dock-prefs:6'] = '{nope';
 
     // Assert
-    assert.deepEqual(dockPrefs(5, storage), { off: true, autoOpenOff: true, vipOnly: [9] });
-    assert.deepEqual(dockPrefs(6, storage), { off: false, autoOpenOff: false, vipOnly: [] }, 'unreadable');
-    assert.deepEqual(dockPrefs(7, broken), { off: false, autoOpenOff: false, vipOnly: [] }, 'refused');
+    assert.deepEqual(dockPrefs(5, storage), { off: true, autoOpenOff: true, vipOnly: [9], snoozeMinutes: 5 }, 'snoozeMinutes defaults where not kept');
+    assert.deepEqual(dockPrefs(6, storage), { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5 }, 'unreadable');
+    assert.deepEqual(dockPrefs(7, broken), { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5 }, 'refused');
+});
+
+/**
+ * Closing a window by hand (FW-608) holds its auto-open back for `snoozeMinutes` — the counter
+ * and the face above the button keep updating regardless, only the window itself stays shut —
+ * until that time passes, or the reader opens it again by hand, which lifts the snooze at once.
+ */
+test('closing a window by hand snoozes its auto-open; opening it again lifts the snooze', async () => {
+    // Arrange
+    const { isSnoozed, snoozeAfterClose, liftSnooze } = await load();
+    const now = 1_800_000_000_000;
+
+    // Act
+    const untouched = snoozeAfterClose(12, {}, 0, now);                 // snoozeMinutes: 0 — no holding back
+    const snoozed   = snoozeAfterClose(12, {}, 5, now);                  // 5 minutes
+    const lifted    = liftSnooze(12, snoozed);
+    const untouchedByLift = liftSnooze(99, snoozed);                     // nothing to lift: handed back as-is
+
+    // Assert
+    assert.deepEqual(untouched, {}, 'snoozeMinutes 0 never holds a window back');
+    assert.equal(isSnoozed(12, snoozed, now), true, 'snoozed right after the close');
+    assert.equal(isSnoozed(12, snoozed, now + 5 * 60000 - 1), true, 'still snoozed a moment before its minutes are up');
+    assert.equal(isSnoozed(12, snoozed, now + 5 * 60000 + 1), false, 'no longer snoozed once its minutes have passed');
+    assert.equal(isSnoozed(13, snoozed, now), false, 'a conversation never closed is never snoozed');
+    assert.equal(isSnoozed(12, lifted, now), false, 'opened by hand: its own snooze is lifted at once');
+    assert.deepEqual(untouchedByLift, snoozed, 'lifting a conversation with no snooze changes nothing');
 });
 
 /**
