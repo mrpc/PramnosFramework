@@ -1336,7 +1336,8 @@ A conversation opens in a small window at the foot of the page — its header ha
 the screen fits, three at most, one on a phone. **A new direct or group message opens its window
 by itself.** A face is put away with its × (on hover, or after a long press on a touch screen)
 until a newer message there, and nothing takes its place. The windows stay as they were from page
-to page, kept in the reader's browser.
+to page, kept in the reader's browser — in step across every tab of it open at the same time, so
+one tab closing a window is not overwritten by another's own, older copy of what was open.
 
 In a window: Enter sends, Shift+Enter is a new line; `@` suggests the conversation's people and
 its handles (`@here`, `@channel`, `@everyone` in the general one, the groups), `:` suggests emoji; files are picked, dropped or pasted, uploaded at once and sent

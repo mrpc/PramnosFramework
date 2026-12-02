@@ -4,8 +4,9 @@
      * group conversations stacked above the launcher, each with what is unread; the launcher opens
      * the list; a conversation opens in a small window at the foot of the page. A new direct message
      * opens its window by itself. The windows stay as they were from page to page (this browser's
-     * storage, per reader). A face can be put away — until a newer message there — and the faces
-     * turned off altogether.
+     * storage, per reader) — kept in step across every tab of the same browser open at once, rather
+     * than whichever writes last winning. A face can be put away — until a newer message there — and
+     * the faces turned off altogether.
      */
     import Avatar from './Avatar.svelte';
     import { assistant, isAnalyst } from './extras.js';
@@ -200,8 +201,21 @@
         window.addEventListener('resize', resize);
         document.addEventListener('keydown', keys);
         document.addEventListener('pf:notifications:refresh', refresh);
+        // Another tab of this same browser just wrote the windows this reader has open (FW-611):
+        // caught up with at once, so this tab's own next write does not overwrite it with what it
+        // had open before that — `storage` never fires in the tab that did the writing itself.
+        const sync = (event) => {
+            if (event.key === KEY) {
+                try {
+                    windows = keptWindows(JSON.parse(event.newValue || '[]'));
+                } catch {
+                    /* a malformed write from elsewhere: this tab's own windows are left as they are */
+                }
+            }
+        };
+        window.addEventListener('storage', sync);
         const cleanup = [() => window.removeEventListener('resize', resize), () => document.removeEventListener('keydown', keys),
-            () => document.removeEventListener('pf:notifications:refresh', refresh)];
+            () => document.removeEventListener('pf:notifications:refresh', refresh), () => window.removeEventListener('storage', sync)];
         // A message's picture opens large over the page, with zoom (lightbox.js).
         if (windowsBox) {
             cleanup.push(installLightbox(windowsBox, { download: t('Download'), tab: t('Open in a new tab'), close: t('Close'),
