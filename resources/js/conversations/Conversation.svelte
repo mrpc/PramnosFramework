@@ -39,6 +39,7 @@
     let notes = $state([]);           // the answers of the reader's commands: theirs alone, this page only
     let readUpTo = 0;
     let stick = true;
+    let loadedId = null;               // the conversation load() last actually ran for
     let unseen = $state(0);           // new messages that arrived while the reader was further up
     let inner = $state(null);
 
@@ -345,7 +346,16 @@
     // Open the conversation, and hear it, whenever it changes.
     $effect(() => {
         const conversationId = id;
-        untrack(() => load(conversationId));
+        // `id` is read through a prop expression (`id={conversation.id}`, not a plain binding), and
+        // an unrelated write far upstream — `conversations` reassigned wholesale on every refresh,
+        // not only when this conversation's own data changes — can mark this effect dirty again with
+        // the exact same `id`. Without this guard that reran `load()` (and the `read()` at its tail)
+        // every such tick: hundreds of times a second in a busy dock, hammering the server with read
+        // receipts for a message already marked read, confirmed live in production (FW-613 follow-up).
+        if (loadedId !== conversationId) {
+            loadedId = conversationId;
+            untrack(() => load(conversationId));
+        }
         const channel = window.pfRealtime?.channel('private-conversation.' + conversationId);
         if (!channel) {
             const timer = setInterval(() => untrack(catchUp), 8000);
