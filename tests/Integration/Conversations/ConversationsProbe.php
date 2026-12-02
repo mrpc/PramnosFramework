@@ -89,6 +89,7 @@ trait ConversationsProbe
         require_once ROOT . '/database/migrations/framework/conversations/2026_11_09_000001_create_conversation_clients_table.php';
         require_once ROOT . '/database/migrations/framework/conversations/2026_11_10_000002_add_app_to_conversation_clients.php';
         require_once ROOT . '/database/migrations/framework/notifications/2026_11_09_000002_add_client_to_pushsubscriptions.php';
+        require_once ROOT . '/database/migrations/framework/core/2026_08_27_000001_create_usersettings_table.php';
         if (!defined('LOG_PATH')) {
             define('LOG_PATH', ROOT . \DS . 'var');
         }
@@ -169,6 +170,8 @@ trait ConversationsProbe
             // The desktop application's own report, kept apart from the last client.
             \Pramnos\Framework\Migrations\Conversations\AddAppToConversationClients::class,
             \Pramnos\Framework\Migrations\Notifications\AddClientToPushSubscriptions::class,
+            // An account's own settings — the dock's own choices among them (FW-606).
+            \Pramnos\Framework\Migrations\Core\CreateUsersettingsTable::class,
         ]);
         $this->previous = Factory::getDatabase();
         $singleton      = &Factory::getDatabase();
@@ -225,5 +228,11 @@ trait ConversationsProbe
         $row = $this->db->queryBuilder()->table('users')->where('userid', $this->ids[$name])->first()->fields;
 
         return (object) ['userid' => (int) $row['userid'], 'usertype' => (int) $row['usertype'], 'active' => (int) $row['active']];
+    }
+
+    /** The real `User`, loaded from the database — unlike {@see user()}, has `getSetting()`/`setSetting()`. */
+    private function realUser(string $name): \Pramnos\User\User
+    {
+        return new \Pramnos\User\User($this->ids[$name]);
     }
 }

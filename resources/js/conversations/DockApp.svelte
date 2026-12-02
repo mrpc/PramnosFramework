@@ -35,8 +35,11 @@
     let width = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
     let known = null;                          // unread per conversation at the last reading
     let noFaces = $state(sidebarPrefs(me).noFaces);
+    // Kept on the account (FW-606), so it follows to any other computer; `props.dockPrefs` is
+    // there whenever the server sent it — this browser's own copy is only a fallback for an older
+    // bundle talking to a server that does not yet, or no reading at all.
     // svelte-ignore state_referenced_locally
-    let prefs = $state(dockPrefs(me));
+    let prefs = $state(props.dockPrefs || dockPrefs(me));
     // svelte-ignore state_referenced_locally
     const FACES = 'pf-conv-faces:' + me;
     let hidden = $state(kept(FACES, {}));      // { id: the newest message when it was put away }
@@ -153,7 +156,8 @@
             prefs: () => ({ ...prefs }),
             set: (patch) => {
                 prefs = { ...prefs, ...patch };
-                keepDockPrefs(me, prefs);
+                keepDockPrefs(me, prefs);               // this browser's own copy, read before the server answers
+                api.post('dockprefs', patch).catch(() => {});  // the account's own, for any other computer (FW-606)
             },
         };
     }

@@ -71,6 +71,9 @@ final class Client
             'beacon'    => Beacon\Config::ready()
                 ? ['urls' => array_values(array_map('strval', (array) Beacon\Config::value('urls', []))), 'channel' => Beacon\Config::channel()] : null,
             'files'     => Access::managesFiles($me) ? adminUrl('ConversationFiles') : null,
+            // The dock's own choices (FW-606), kept on the account — `DockApp.svelte` starts from
+            // these rather than this browser's own copy, so they follow to any other computer.
+            'dockPrefs' => Dock::prefs($me),
             // GIFs, where the application has a provider and its key; the key stays here.
             'gifs'      => Gifs::enabled() ? ['provider' => Gifs::provider()] : null,
             'links'     => self::links($me),

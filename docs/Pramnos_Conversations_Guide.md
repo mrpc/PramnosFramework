@@ -1345,10 +1345,10 @@ a page whose body has the class `pf-conv-page` (the conversations' own). `'conve
 ['dock' => false]` turns it off; `'conversations' => ['usertype' => 99]` keeps the menu item, the
 page and the dock to root while the conversations are being tried.
 
-**A reader's own choices about the dock** (FW-605) — whether it shows at all, whether a direct or
-group message still opens its window by itself, and, where that should only still happen for a
-few people, who those are — are not a setting the framework draws a screen for: where such a
-toggle belongs, and what it is called, is the application's own call, so it is a small
+**A reader's own choices about the dock** — whether it shows at all, whether a direct or group
+message still opens its window by itself, and, where that should only still happen for a few
+people, who those are — are not a setting the framework draws a screen for: where such a toggle
+belongs, and what it is called, is the application's own call, so it is a small
 `window.PfConversationsDock` API instead, reached from whatever settings screen the application
 already has:
 
@@ -1359,10 +1359,13 @@ window.PfConversationsDock.set({ autoOpenOff: true });       // a message never 
 window.PfConversationsDock.set({ vipOnly: [12, 47] });       // only for these people, when it still should
 ```
 
-Kept in this reader's own browser (`pf-conv-dock-prefs:{id}`), the same way *Faces above the
-button* already is — nothing kept, or nothing readable, is the dock exactly as it starts: showing,
-opening by itself, for everybody. `set()` merges into what is already kept, so an application needs
-only the keys its own screen changes. It is drawn by
+Kept on the account (`Conversations\Dock::prefs()`/`setPrefs()`, a setting of the reader's own —
+see {@see \Pramnos\User\User::getSetting()}), so it follows to any other computer the account signs
+into; `Client::props()` sends it as `dockPrefs`, which `DockApp.svelte` starts from, and `set()`
+both keeps a copy in this browser (read before the server answers) and posts the change to
+`POST Conversations/dockprefs`. Nothing kept yet is the dock exactly as it starts: showing, opening
+by itself, for everybody. `set()` merges into what is already kept, so an application needs only
+the keys its own screen changes. It is drawn by
 `pf-conversations.js`, built from the Svelte sources in `resources/js/conversations/` and shipped
 ready, so an application needs no build of its own; `project:resync --js` adds it to an application
 whose `features` list `conversations`, and refreshes it after. What it starts from is

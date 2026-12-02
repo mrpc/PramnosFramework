@@ -49,4 +49,37 @@ final class Dock
             . '</div>'
             . '<script src="' . $e(assetUrl('assets/js/pf-conversations.js')) . '" defer></script>';
     }
+
+    /**
+     * This reader's own dock choices (FW-606) — `off`, `autoOpenOff`, `vipOnly` — kept on the
+     * account, so they follow to any other computer, the same as the account's other settings.
+     * Nothing kept yet is the dock exactly as it starts: showing, opening by itself, for everybody.
+     *
+     * @return array{off: bool, autoOpenOff: bool, vipOnly: list<int>}
+     */
+    public static function prefs(object $me): array
+    {
+        $start = ['off' => false, 'autoOpenOff' => false, 'vipOnly' => []];
+        // $me is "whoever is asking" throughout Client::props() and is not always a full
+        // \Pramnos\User\User (a lighter stand-in is enough everywhere else it is used).
+        $kept = method_exists($me, 'getSetting') ? $me->getSetting('conversations.dock') : null;
+
+        return is_array($kept) ? array_merge($start, $kept) : $start;
+    }
+
+    /**
+     * Merge a change into this reader's dock choices and keep it on the account.
+     *
+     * @param array<string, mixed> $patch
+     * @return array{off: bool, autoOpenOff: bool, vipOnly: list<int>}
+     */
+    public static function setPrefs(object $me, array $patch): array
+    {
+        $prefs = array_merge(self::prefs($me), $patch);
+        if (method_exists($me, 'setSetting')) {
+            $me->setSetting('conversations.dock', $prefs);
+        }
+
+        return $prefs;
+    }
 }

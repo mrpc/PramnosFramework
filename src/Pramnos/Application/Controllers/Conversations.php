@@ -65,6 +65,7 @@ use Pramnos\Http\Response;
  * | `active` | POST | `client`, `idle`, `front`, `locked` | `{ok}`: this client is where the person is, so a message is notified here alone |
  * | `rename/{id}` | POST | `name` | `{ok}`: a group named, or its name taken away (empty); any member may |
  * | `away` | POST | `minutes` (0, 5, 10, 30) | `{minutes, choices}`: away this long, every client is notified; read without `minutes` |
+ * | `dockprefs` | GET/POST | `off`, `autoOpenOff`, `vipOnly[]` | `{prefs}`: the dock's own choices, kept on the account; read as they are without any of these, merge a change in with any of them |
  * | `save/{id}` | POST | `on` | `{ok}`: a message kept for later, or let go |
  * | `upload/{id}` | POST | `file` (multipart) | `{id, name, size, mime}` |
  * | `file/{id}` | GET | `thumbnail` | the file, to a reader of its conversation |
@@ -72,7 +73,7 @@ use Pramnos\Http\Response;
 class Conversations extends Controller
 {
     /** The writes: each a POST with the session's token. */
-    private const WRITES = ['create', 'join', 'leave', 'add', 'post', 'edit', 'delete', 'react', 'pin', 'unfurl', 'gif', 'read', 'threadread', 'activityseen', 'notify', 'star', 'save', 'upload', 'command', 'withask', 'unread', 'nudge', 'schedule', 'reschedule', 'unschedule', 'draft', 'starorder', 'active', 'away', 'rename', 'setimage', 'clearimage', 'addtodo', 'changetodo', 'deletetodo', 'savetodo',
+    private const WRITES = ['create', 'join', 'leave', 'add', 'post', 'edit', 'delete', 'react', 'pin', 'unfurl', 'gif', 'read', 'threadread', 'activityseen', 'notify', 'star', 'save', 'upload', 'command', 'withask', 'unread', 'nudge', 'schedule', 'reschedule', 'unschedule', 'draft', 'starorder', 'active', 'away', 'dockprefs', 'rename', 'setimage', 'clearimage', 'addtodo', 'changetodo', 'deletetodo', 'savetodo',
         'describe', 'setprivate', 'archive', 'unarchive', 'removemember', 'setrole', 'destroy', 'settings',
         'addtab', 'removetab', 'hidetab', 'ordertabs', 'newcanvas', 'savecanvas', 'lockcanvas', 'unlockcanvas', 'restorecanvas', 'deletecanvas', 'summarize',
         'addautomation', 'changeautomation', 'pauseautomation', 'deleteautomation'];
@@ -1131,6 +1132,28 @@ class Conversations extends Controller
                 $this->flag('front'), $this->flag('locked', false));
 
             return ['ok' => true];
+        });
+    }
+
+    /**
+     * This reader's own dock choices, kept on the account (FW-606): read as they are, or merge a
+     * change in with any of `off`, `autoOpenOff`, `vipOnly[]`.
+     */
+    public function dockprefs(): mixed
+    {
+        return $this->answer(function (object $me): array {
+            $patch = [];
+            if ($this->in('off') !== null) {
+                $patch['off'] = $this->flag('off', false);
+            }
+            if ($this->in('autoOpenOff') !== null) {
+                $patch['autoOpenOff'] = $this->flag('autoOpenOff', false);
+            }
+            if ($this->in('vipOnly') !== null) {
+                $patch['vipOnly'] = array_map('intval', (array) $this->in('vipOnly'));
+            }
+
+            return ['prefs' => $patch === [] ? \Pramnos\Conversations\Dock::prefs($me) : \Pramnos\Conversations\Dock::setPrefs($me, $patch)];
         });
     }
 
