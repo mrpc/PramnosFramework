@@ -1353,11 +1353,14 @@ saved, pinned, edited and deleted from the toolbar over it. What is unread is ma
 and reading it tells the server. With a realtime connection everything arrives at once; without
 one, the dock asks every few seconds.
 
-Scrolling near the top loads older messages, keeping the reader's own place as they are added above
-— `.pf-conv-scroll` turns off the browser's own scroll anchoring (`overflow-anchor: none`) so that
-does not fight this: an avatar or a card image finishing its own, later load further up the history
-would otherwise silently nudge the reader back down by its own height, mid-scroll, as the browser
-tried to keep *its* idea of the anchored element in place.
+Scrolling near the top loads older messages, keeping the reader's own place as they are added above;
+new messages, a card's picture loading, anything that grows the list, scroll to the foot only while
+the reader is already there (within 80px of it), read fresh at the moment each one arrives —
+never from a flag kept since the last scroll, which an arriving message or a resizing picture can
+overtake asynchronously, and scrolling to what it says was the foot a moment ago is scrolling to
+the foot now, undoing a scroll the reader only just made. `.pf-conv-scroll` also turns off the
+browser's own scroll anchoring (`overflow-anchor: none`), belt and braces against the same browser
+quietly moving the reader's position on its own account.
 
 A theme puts the dock in its footer — the scaffolded themes do:
 

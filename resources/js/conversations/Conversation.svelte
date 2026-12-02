@@ -146,8 +146,19 @@
         }
     }
 
+    /**
+     * Close enough to the foot to want it followed — read fresh, never from `stick` (FW-613's
+     * scroll-up bug): an avatar or a card image finishing its own, later load resizes the list from
+     * a `ResizeObserver`, asynchronous to the reader's own scrolling — `stick`, last written by
+     * `onScroll()`, can still be yesterday's "at the bottom" from before they scrolled away, and
+     * following it back down undoes a scroll the reader only just made.
+     */
+    function atBottom() {
+        return Boolean(list) && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    }
+
     function onScroll() {
-        stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+        stick = atBottom();
         if (stick) {
             unseen = 0;
         }
@@ -211,7 +222,7 @@
                 analystState('talking');
                 setTimeout(() => analystState('success'), 1200);
             }
-            if (isNew && stick) {
+            if (isNew && atBottom()) {
                 await tick();
                 bottom();
                 read();
@@ -229,7 +240,7 @@
             return;
         }
         messages = upsert(messages, message);
-        if (stick) {
+        if (atBottom()) {
             tick().then(bottom);
         }
     }
@@ -385,7 +396,7 @@
         if (!inner || typeof ResizeObserver === 'undefined') {
             return;
         }
-        const watch = new ResizeObserver(() => { if (stick) { bottom(); } });
+        const watch = new ResizeObserver(() => { if (atBottom()) { bottom(); } });
         watch.observe(inner);
 
         return () => watch.disconnect();
@@ -408,7 +419,7 @@
                 return;
             }
             untrack(catchUp);
-            if (stick) {
+            if (atBottom()) {
                 read();
             }
         };
