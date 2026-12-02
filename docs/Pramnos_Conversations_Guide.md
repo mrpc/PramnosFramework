@@ -1365,7 +1365,16 @@ into; `Client::props()` sends it as `dockPrefs`, which `DockApp.svelte` starts f
 both keeps a copy in this browser (read before the server answers) and posts the change to
 `POST Conversations/dockprefs`. Nothing kept yet is the dock exactly as it starts: showing, opening
 by itself, for everybody. `set()` merges into what is already kept, so an application needs only
-the keys its own screen changes. It is drawn by
+the keys its own screen changes.
+
+The dock is never drawn on its own page (below) — a reader already there needs no reminder of
+itself — so `window.PfConversationsDock` is not there either unless something else puts it there.
+A settings screen that lives on that page (or on any other one the dock does not reach) calls
+`window.PfConversations.initDock(props)` once, with the same shape `Client::props()` gives
+(`{me: {id}, base, dockPrefs}`): it answers the same `prefs()`/`set()`, reading and writing the
+same account setting, without mounting the dock itself — no windows, no faces, no polling, no
+realtime. Where the dock does mount on that page, its own live copy is left in place rather than
+replaced by a second, disconnected one. It is drawn by
 `pf-conversations.js`, built from the Svelte sources in `resources/js/conversations/` and shipped
 ready, so an application needs no build of its own; `project:resync --js` adds it to an application
 whose `features` list `conversations`, and refreshes it after. What it starts from is
