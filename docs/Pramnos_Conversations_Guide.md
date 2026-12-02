@@ -1353,11 +1353,12 @@ belongs, and what it is called, is the application's own call, so it is a small
 already has:
 
 ```js
-window.PfConversationsDock.prefs();                        // {off, autoOpenOff, vipOnly, snoozeMinutes}
+window.PfConversationsDock.prefs();                        // {off, autoOpenOff, vipOnly, snoozeMinutes, closeMarksRead}
 window.PfConversationsDock.set({ off: true });              // the whole dock, for this reader
 window.PfConversationsDock.set({ autoOpenOff: true });       // a message never opens its own window
 window.PfConversationsDock.set({ vipOnly: [12, 47] });       // only for these people, when it still should
 window.PfConversationsDock.set({ snoozeMinutes: 30 });       // closing a window by hand holds its auto-open back this long
+window.PfConversationsDock.set({ closeMarksRead: false });   // a close is no longer also a read
 ```
 
 Kept on the account (`Conversations\Dock::prefs()`/`setPrefs()`, a setting of the reader's own —
@@ -1365,16 +1366,21 @@ see {@see \Pramnos\User\User::getSetting()}), so it follows to any other compute
 into; `Client::props()` sends it as `dockPrefs`, which `DockApp.svelte` starts from, and `set()`
 both keeps a copy in this browser (read before the server answers) and posts the change to
 `POST Conversations/dockprefs`. Nothing kept yet is the dock exactly as it starts: showing, opening
-by itself, for everybody, five minutes after a window is closed by hand. `set()` merges into what
-is already kept, so an application needs only the keys its own screen changes.
+by itself, for everybody, five minutes after a window is closed by hand, that same close itself
+reading the conversation for real. `set()` merges into what is already kept, so an application
+needs only the keys its own screen changes.
 
-**Closing a window by hand does not mark it read** — doing that would blur what "read" already
-means elsewhere — so without `snoozeMinutes` the very next message from the same person would
-reopen the window a reader had just put away. Instead the closed conversation's auto-open holds
-back for that many minutes (the unread count and the face above the button keep updating as ever;
-only the window itself stays shut), until either that time passes or the reader opens it again by
-hand, which lifts the hold at once. `snoozeMinutes: 0` turns the hold off entirely — the window may
-open again on the very next message, as it did before this existed.
+**Closing a window by hand reads the conversation for real**, by default — the same server call
+the window itself makes while it is open — so the dock, the application's own conversation list
+and the menu's own count all agree with each other, rather than only the dock believing the
+conversation is read. `closeMarksRead: false` turns that off, back to a close that only closes the
+window. Independently of that, the closed conversation's auto-open also holds back for
+`snoozeMinutes` minutes (the unread count and the face above the button keep updating as ever; only
+the window itself stays shut) — the two are not mutually exclusive, and a close with
+`closeMarksRead` off is exactly how the dock behaved before this choice existed: `snoozeMinutes`
+alone, holding an unread conversation's window back rather than reading it. Either close still
+lifts its own snooze the moment the reader opens the window again by hand; `snoozeMinutes: 0` turns
+the snooze off entirely.
 
 The dock is never drawn on its own page (below) — a reader already there needs no reminder of
 itself — so `window.PfConversationsDock` is not there either unless something else puts it there.

@@ -52,10 +52,31 @@ class DockTest extends TestCase
         $kept2 = Dock::setPrefs($maria, ['vipOnly' => [7, 9]]);
 
         // Assert
-        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5], $start, 'nothing kept yet: the dock as it starts');
-        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5], $kept, 'off alone, merged over the defaults');
+        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5, 'closeMarksRead' => true], $start, 'nothing kept yet: the dock as it starts');
+        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5, 'closeMarksRead' => true], $kept, 'off alone, merged over the defaults');
         $this->assertSame($kept, $again, 'read back exactly as it was set, on the account — not a different in-memory copy');
-        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9], 'snoozeMinutes' => 5], $kept2, 'a later merge keeps what an earlier one set, changing only its own key');
+        $this->assertSame(['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9], 'snoozeMinutes' => 5, 'closeMarksRead' => true], $kept2, 'a later merge keeps what an earlier one set, changing only its own key');
+    }
+
+    /**
+     * A manual close reads the conversation for real by default (FW-609) — `off` turns that back
+     * into FW-608's snooze-only behaviour, independent of `snoozeMinutes` (the two are not
+     * mutually exclusive: both can apply to the same close).
+     */
+    #[DataProvider('databases')]
+    public function testCloseMarksReadDefaultsToOnAndCanBeTurnedOff(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $maria = $this->realUser('maria');
+
+        // Act
+        $start = Dock::prefs($maria);
+        $off   = Dock::setPrefs($maria, ['closeMarksRead' => false]);
+
+        // Assert
+        $this->assertTrue($start['closeMarksRead'], 'default: a close reads it for real');
+        $this->assertFalse($off['closeMarksRead']);
     }
 
     /**
@@ -94,7 +115,7 @@ class DockTest extends TestCase
         $props = Client::props($maria, 'dock');
 
         // Assert
-        $this->assertSame(['off' => false, 'autoOpenOff' => true, 'vipOnly' => [], 'snoozeMinutes' => 5], $props['dockPrefs']);
+        $this->assertSame(['off' => false, 'autoOpenOff' => true, 'vipOnly' => [], 'snoozeMinutes' => 5, 'closeMarksRead' => true], $props['dockPrefs']);
     }
 
     /**
@@ -112,13 +133,14 @@ class DockTest extends TestCase
         $props = Client::props($this->user('maria'), 'dock');
 
         // Assert
-        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5], $props['dockPrefs']);
+        $this->assertSame(['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5, 'closeMarksRead' => true], $props['dockPrefs']);
     }
 
     /**
      * The endpoint itself: read as they are without a patch, merge one in with any of `off`,
-     * `autoOpenOff`, `vipOnly[]`, `snoozeMinutes` — and it is the account's own, kept for the next
-     * device too. A negative minutes is clamped to 0, not stored as a meaningless negative.
+     * `autoOpenOff`, `vipOnly[]`, `snoozeMinutes`, `closeMarksRead` — and it is the account's own,
+     * kept for the next device too. A negative minutes is clamped to 0, not stored as a
+     * meaningless negative.
      */
     #[DataProvider('databases')]
     public function testTheEndpointReadsAndMergesOnTheAccount(string $type, string $host, int $port, string $user): void
@@ -131,13 +153,13 @@ class DockTest extends TestCase
 
         // Act
         $read     = $this->ask($maria, 'dockprefs', []);
-        $set      = $this->ask($maria, 'dockprefs', ['off' => true, 'vipOnly' => ['7', '9'], 'snoozeMinutes' => '15']);
+        $set      = $this->ask($maria, 'dockprefs', ['off' => true, 'vipOnly' => ['7', '9'], 'snoozeMinutes' => '15', 'closeMarksRead' => false]);
         $again    = $this->ask($maria, 'dockprefs', []);
         $negative = $this->ask($maria, 'dockprefs', ['snoozeMinutes' => -5]);
 
         // Assert
-        $this->assertSame(['prefs' => ['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5]], $read['body'], 'nothing kept: read as the defaults');
-        $this->assertSame(['prefs' => ['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9], 'snoozeMinutes' => 15]], $set['body'], 'vipOnly and snoozeMinutes coerced to ints');
+        $this->assertSame(['prefs' => ['off' => false, 'autoOpenOff' => false, 'vipOnly' => [], 'snoozeMinutes' => 5, 'closeMarksRead' => true]], $read['body'], 'nothing kept: read as the defaults');
+        $this->assertSame(['prefs' => ['off' => true, 'autoOpenOff' => false, 'vipOnly' => [7, 9], 'snoozeMinutes' => 15, 'closeMarksRead' => false]], $set['body'], 'vipOnly and snoozeMinutes coerced to ints, closeMarksRead turned off');
         $this->assertSame($set['body'], $again['body'], 'kept on the account, read back without re-sending it');
         $this->assertSame(0, $negative['body']['prefs']['snoozeMinutes'], 'a negative minutes is clamped to 0');
     }

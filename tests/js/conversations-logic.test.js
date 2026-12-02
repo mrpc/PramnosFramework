@@ -303,9 +303,9 @@ test('the dock\'s own choices — show it, open by itself, for whom — are kept
     box['pf-conv-dock-prefs:6'] = '{nope';
 
     // Assert
-    assert.deepEqual(dockPrefs(5, storage), { off: true, autoOpenOff: true, vipOnly: [9], snoozeMinutes: 5 }, 'snoozeMinutes defaults where not kept');
-    assert.deepEqual(dockPrefs(6, storage), { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5 }, 'unreadable');
-    assert.deepEqual(dockPrefs(7, broken), { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5 }, 'refused');
+    assert.deepEqual(dockPrefs(5, storage), { off: true, autoOpenOff: true, vipOnly: [9], snoozeMinutes: 5, closeMarksRead: true }, 'snoozeMinutes/closeMarksRead default where not kept');
+    assert.deepEqual(dockPrefs(6, storage), { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5, closeMarksRead: true }, 'unreadable');
+    assert.deepEqual(dockPrefs(7, broken), { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5, closeMarksRead: true }, 'refused');
 });
 
 /**

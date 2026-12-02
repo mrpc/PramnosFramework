@@ -367,14 +367,15 @@ export function keepSidebarPrefs(me, prefs, storage = globalThis.localStorage) {
 /**
  * This reader's own choices about the floating dock, from this browser (FW-605): whether it shows
  * at all, whether a direct or group message still opens its window by itself, when that should
- * still happen for only a few people — who those are, and for how long closing a window by hand
- * holds its own auto-open back (FW-608). Nothing kept, or nothing readable, is the dock as it
- * starts: showing, opening by itself, for everybody, five minutes after a close.
+ * still happen for only a few people — who those are, for how long closing a window by hand holds
+ * its own auto-open back (FW-608), and whether that close also reads it for real (FW-609). Nothing
+ * kept, or nothing readable, is the dock as it starts: showing, opening by itself, for everybody,
+ * five minutes after a close, a close itself reading it.
  *
- * @returns {{off: boolean, autoOpenOff: boolean, vipOnly: number[], snoozeMinutes: number}}
+ * @returns {{off: boolean, autoOpenOff: boolean, vipOnly: number[], snoozeMinutes: number, closeMarksRead: boolean}}
  */
 export function dockPrefs(me, storage = globalThis.localStorage) {
-    const start = { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5 };
+    const start = { off: false, autoOpenOff: false, vipOnly: [], snoozeMinutes: 5, closeMarksRead: true };
     try {
         const kept = JSON.parse(storage.getItem('pf-conv-dock-prefs:' + me) || 'null');
 

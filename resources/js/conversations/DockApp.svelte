@@ -125,9 +125,18 @@
         windows = openWindow(windows, id, focus);
     }
 
-    /** Closed by hand: its window goes, and its auto-open holds back for `prefs.snoozeMinutes` (FW-608). */
+    /**
+     * Closed by hand: its window goes, its auto-open holds back for `prefs.snoozeMinutes` (FW-608),
+     * and — unless turned off — it is read for real (FW-609): the same server call the window
+     * itself makes while open, so the Dock, the chat's own list and the menu's count all agree,
+     * rather than only the Dock believing it.
+     */
     function close(id) {
         windows = windows.filter((w) => w.id !== id);
+        const c = byId[id];
+        if (prefs.closeMarksRead && c && c.unread > 0) {
+            api.post('read/' + id, { message: c.lastMessageId || 0 }).then(() => read(id)).catch(() => {});
+        }
         snoozed = snoozeAfterClose(id, snoozed, prefs.snoozeMinutes);
         keepSnoozed();
     }
