@@ -77,6 +77,9 @@ final class Client
             // GIFs, where the application has a provider and its key; the key stays here.
             'gifs'      => Gifs::enabled() ? ['provider' => Gifs::provider()] : null,
             'links'     => self::links($me),
+            // "Open the whole page" (the dock's own ↗): a popup window of its own, reused by name,
+            // rather than the same tab, where the application wants that.
+            'popout'    => self::popout($me),
             'strings'   => self::strings(),
         ];
     }
@@ -134,6 +137,18 @@ final class Client
         }
 
         return $links;
+    }
+
+    /**
+     * Whether "open the whole page" opens in a popup window of its own, reused by name, rather
+     * than the same tab — `'conversations' => ['popout' => true]`, or a callable given the reader,
+     * for a choice that is the reader's own (a per-account setting, say).
+     */
+    private static function popout(object $me): bool
+    {
+        $value = Conversations::settings()['popout'] ?? false;
+
+        return is_callable($value) ? (bool) $value($me) : (bool) $value;
     }
 
     /**

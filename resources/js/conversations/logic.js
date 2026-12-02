@@ -319,6 +319,24 @@ export function commandIn(text, list) {
 export const DOCK_WINDOW = 336;
 
 /**
+ * Where "open the whole page" goes (FW-607's `props.popout`) — the same tab by default, or a
+ * popup of its own, reused by name rather than piling up a new one each time, where the reader
+ * prefers that.
+ *
+ * @param {string} page
+ * @param {boolean} popout
+ * @param {string} hash e.g. `'#/c/12'`
+ * @returns {{href: string, target: string|null}}
+ */
+export function pageLink(page, popout, hash = '') {
+    if (!popout) {
+        return { href: page + hash, target: null };
+    }
+
+    return { href: page + (page.includes('?') ? '&' : '?') + 'window=1' + hash, target: 'pf-conversations' };
+}
+
+/**
  * What the dock shows at a screen width: the windows that fit — the most recent ones, at most
  * three, one on a narrow screen — and the faces of the recent direct and group conversations
  * that have no window, at most three, none on a narrow screen — less those the reader put away.

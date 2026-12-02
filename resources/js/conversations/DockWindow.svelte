@@ -9,13 +9,14 @@
     import Conversation from './Conversation.svelte';
     import { t } from './t.js';
     import { dismiss } from './dismiss.js';
-    import { withFormer, sign, minutesUntilTomorrow } from './logic.js';
+    import { withFormer, sign, minutesUntilTomorrow, pageLink } from './logic.js';
 
     let { api, conversation, me, props, customEmoji = {}, focused = false, online = {}, avatars = {}, minimised = false, onminimise, onclose, onread, onchange, onerror } = $props();
 
     const other = $derived((conversation.members || []).find((id) => id !== me) ?? me);
     const title = $derived(conversation.title || (conversation.slug ? '#' + conversation.slug : ''));
     const leavable = $derived(conversation.kind !== 'dm' && conversation.kind !== 'bot');
+    const whole = $derived(pageLink(props.page, props.popout, '#/c/' + conversation.id));
 
     let menuOpen = $state(false);
     let renaming = $state(false);
@@ -121,7 +122,7 @@
             <span class="pf-conv-window-name">{title}</span>
             {#if minimised && conversation.unread > 0}<span class="pf-conv-badge">{conversation.unread}</span>{/if}
         </button>
-        <a class="pf-conv-window-btn" href={props.page + '#/c/' + conversation.id} title={t('Open the whole page')} aria-label={t('Open the whole page')}>↗</a>
+        <a class="pf-conv-window-btn" href={whole.href} target={whole.target} title={t('Open the whole page')} aria-label={t('Open the whole page')}>↗</a>
         <button type="button" class="pf-conv-window-btn" data-pf-toggle title={t('More')} aria-label={t('More')} aria-expanded={menuOpen} onclick={toggleMenu}>⋮</button>
         <button type="button" class="pf-conv-window-btn" title={minimised ? t('Open') : t('Minimise')} aria-label={minimised ? t('Open') : t('Minimise')} onclick={onminimise}>{minimised ? '▴' : '–'}</button>
         <button type="button" class="pf-conv-window-btn" title={t('Close')} aria-label={t('Close')} onclick={onclose}>✕</button>

@@ -8,9 +8,11 @@
     import { assistant, isAnalyst } from './extras.js';
     import NewConversation from './NewConversation.svelte';
     import { t } from './t.js';
-    import { fold, withFormer, sign } from './logic.js';
+    import { fold, withFormer, sign, pageLink } from './logic.js';
 
-    let { api, me, conversations = [], browse = [], online = {}, avatars = {}, links = [], page = '', filesUrl = null, noFaces = false, onopen, onfaces, oncreated, onerror } = $props();
+    let { api, me, conversations = [], browse = [], online = {}, avatars = {}, links = [], page = '', popout = false, filesUrl = null, noFaces = false, onopen, onfaces, oncreated, onerror } = $props();
+
+    const whole = $derived(pageLink(page, popout));
 
     let query = $state('');
     let dialog = $state(null);          // 'new' | 'browse' | null
@@ -52,7 +54,7 @@
         {#each links as link (link.url)}
             <a class="pf-conv-side-link" href={link.url}>{#if link.icon}<span aria-hidden="true">{link.icon}</span> {/if}{link.label}</a>
         {/each}
-        {#if page}<a class="pf-conv-side-link" href={page}>↗ {t('Open the whole page')}</a>{/if}
+        {#if page}<a class="pf-conv-side-link" href={whole.href} target={whole.target}>↗ {t('Open the whole page')}</a>{/if}
         <label class="pf-conv-side-link"><input type="checkbox" checked={!noFaces} onchange={(e) => onfaces(!e.currentTarget.checked)} /> {t('Faces above the button')}</label>
     </footer>
 </div>

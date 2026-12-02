@@ -289,7 +289,7 @@
 
 {#if listOpen}
     <div class="pf-conv-dock-panel" role="dialog" aria-label={t('Conversations')} use:dismiss={() => (listOpen = false)}>
-        <DockList {api} {me} {conversations} {browse} {online} {avatars} links={props.links || []} page={props.page || ''} filesUrl={props.files} {noFaces}
+        <DockList {api} {me} {conversations} {browse} {online} {avatars} links={props.links || []} page={props.page || ''} popout={props.popout} filesUrl={props.files} {noFaces}
             onopen={(id) => open(id)} onfaces={setFaces} oncreated={async (id) => { await refresh(); open(id); }} onerror={fail} />
     </div>
 {/if}

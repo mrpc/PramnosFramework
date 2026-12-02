@@ -1488,6 +1488,16 @@ check, a callable given the reader:
 ]],
 ```
 
+**"Open the whole page"** (the dock's own ↗, on a window and at the foot of its list) opens in the
+same tab by default; `conversations.popout`, `true` or a callable given the reader, opens it in a
+popup window of its own instead — the same one reused by name (`pf-conversations`) rather than a new
+one piling up each time:
+
+```php
+'conversations' => ['popout' => true],                                     // everybody
+'conversations' => ['popout' => fn (object $me): bool => Prefs::popout($me)],   // the reader's own choice
+```
+
 **A person, as a client shows them** behind a name — a card, a profile. `People::profile($person,
 $reader)` answers their name, when they last signed in and whether they are inactive, the offset of
 their local time where their account names a time zone (`utcOffset`, seconds; null otherwise), the

@@ -799,3 +799,19 @@ test('minutesUntilTomorrow() is the minutes to the next local midnight', async (
     assert.equal(minutesUntilTomorrow(new Date(2026, 11, 2, 23, 59, 30)), 1, 'thirty seconds before midnight: rounds up to a minute, never 0');
     assert.equal(minutesUntilTomorrow(new Date(2026, 11, 2, 12, 0, 0)), 12 * 60, 'noon: twelve hours left in the day');
 });
+
+/**
+ * "Open the whole page" (`props.popout`) opens in the same tab by default, or a named popup — the
+ * same window reused by name, not piling up a new one each time — where the reader prefers that;
+ * `?window=1` joins an existing query string with `&`, never breaking it.
+ */
+test('pageLink() opens the same tab, or a named popup where the reader prefers that', async () => {
+    // Arrange
+    const { pageLink } = await load();
+
+    // Act & Assert
+    assert.deepEqual(pageLink('/admin/Conversations', false, '#/c/12'), { href: '/admin/Conversations#/c/12', target: null });
+    assert.deepEqual(pageLink('/admin/Conversations', true, '#/c/12'), { href: '/admin/Conversations?window=1#/c/12', target: 'pf-conversations' });
+    assert.deepEqual(pageLink('/admin/Conversations?area=1', true), { href: '/admin/Conversations?area=1&window=1', target: 'pf-conversations' },
+        'an existing query string is joined with &, not broken');
+});

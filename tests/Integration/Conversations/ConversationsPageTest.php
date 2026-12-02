@@ -152,6 +152,34 @@ class ConversationsPageTest extends TestCase
     }
 
     /**
+     * "Open the whole page" opens in a popup window of its own where the application asks for
+     * that (FW-607-adjacent) — a plain `true`, or a callable given the reader, for a choice that
+     * is the reader's own; absent, the same tab, as it always was.
+     */
+    #[DataProvider('databases')]
+    public function testThePopoutChoice(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $this->team();
+        $nikos = $this->ids['nikos'];
+
+        // Act
+        $absent = Client::props($this->user('nikos'))['popout'];
+        Application::getInstance()->applicationInfo['conversations']['popout'] = true;
+        $plain = Client::props($this->user('nikos'))['popout'];
+        Application::getInstance()->applicationInfo['conversations']['popout'] = static fn (object $me): bool => (int) $me->userid === $nikos;
+        $nikosPopout = Client::props($this->user('nikos'))['popout'];
+        $rootPopout  = Client::props($this->user('root'))['popout'];
+
+        // Assert
+        $this->assertFalse($absent, 'not configured: the same tab, as always');
+        $this->assertTrue($plain);
+        $this->assertTrue($nikosPopout);
+        $this->assertFalse($rootPopout, 'the callable\'s own choice, not a floor or an ability');
+    }
+
+    /**
      * The conversations as an app, where `conversations.app` is set — for an application that draws
      * its own page and manifest: the name, short name, colours and icons, with defaults; nothing
      * without the setting.
