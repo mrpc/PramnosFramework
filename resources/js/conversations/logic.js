@@ -280,6 +280,22 @@ export function withFormer(conversation, me) {
     return conversation.kind === 'dm' && !(conversation.members || []).some((id) => id !== me) && (conversation.formers || []).length > 0;
 }
 
+/** Which section of a grouped conversation list a kind belongs in (FW-617): a channel (or its
+ * private/system cousins) together, a group, a direct message, the assistant. */
+export function conversationSection(kind) {
+    if (kind === 'dm') {
+        return 'dm';
+    }
+    if (kind === 'bot') {
+        return 'bot';
+    }
+    if (kind === 'group') {
+        return 'group';
+    }
+
+    return 'channel';
+}
+
 /** Two letters for a face: the first of the first two words. */
 export function initials(name) {
     const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);

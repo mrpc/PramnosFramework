@@ -1337,8 +1337,10 @@ framework's own drawing.
 
 **The dock.** The faces of the recent direct and group conversations are stacked above a launcher,
 each with what is unread; the launcher, with the count of everything unread (red when something is
-for the reader), opens the list — the reader's conversations newest first, a filter by name, a new
-conversation (✎), the open channels to join, the application's links, and *Faces above the button*.
+for the reader), opens the list — the reader's conversations grouped into sections (Channels, Group
+conversations, Direct messages, Assistant — only the ones that have anything in them, each newest
+first within itself), a filter by name, a new conversation (✎), the open channels to join, the
+application's links, and *Faces above the button*.
 A conversation opens in a small window at the foot of the page — its header has the whole page
 (↗, where the application has one), a ⋮ menu, minimise and close — and as many windows sit side by
 side as the screen fits, three at most, one on a phone. **A new direct or group message opens its

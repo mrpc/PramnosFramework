@@ -878,3 +878,21 @@ test('pickerPlacement() also clamps the panel\'s own size when bounds are too sm
     assert.ok(top + maxHeight <= bounds.bottom + 1, 'bottom edge stays inside, off by at most rounding');
     assert.ok(left + maxWidth <= bounds.right + 1, 'right edge stays inside, off by at most rounding');
 });
+
+/**
+ * FW-617: the dock's own list groups conversations by section (channels, groups, direct messages,
+ * the assistant) instead of one flat list sorted only by activity -- `conversationSection()` is the
+ * classifier `DockList.svelte` groups by.
+ */
+test('conversationSection() sorts every conversation kind into one of four sections', async () => {
+    // Arrange
+    const { conversationSection } = await load();
+
+    // Act & Assert
+    assert.equal(conversationSection('channel'), 'channel');
+    assert.equal(conversationSection('private'), 'channel', 'a closed channel groups with the open ones');
+    assert.equal(conversationSection('system'), 'channel', 'the system channel groups with the others too');
+    assert.equal(conversationSection('group'), 'group');
+    assert.equal(conversationSection('dm'), 'dm');
+    assert.equal(conversationSection('bot'), 'bot');
+});

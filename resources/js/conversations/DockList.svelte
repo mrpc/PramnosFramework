@@ -8,7 +8,7 @@
     import { assistant, isAnalyst } from './extras.js';
     import NewConversation from './NewConversation.svelte';
     import { t } from './t.js';
-    import { fold, withFormer, sign, pageLink } from './logic.js';
+    import { fold, withFormer, sign, pageLink, conversationSection } from './logic.js';
 
     let { api, me, conversations = [], browse = [], online = {}, avatars = {}, links = [], page = '', popout = false, filesUrl = null, noFaces = false, onopen, onfaces, oncreated, onerror } = $props();
 
@@ -20,6 +20,17 @@
     const shown = $derived(conversations.filter((c) => !c.archivedAt && fold(c.title || c.slug || '').includes(fold(query.trim().replace(/^[#@]/, ''))))
         .sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0)));
 
+    // Channels, groups, direct messages, the assistant — each its own section, newest first within it,
+    // and left out entirely once filtering leaves it with nothing (FW-617).
+    const SECTIONS = [
+        { key: 'channel', label: () => t('Channels') },
+        { key: 'group', label: () => t('Group conversations') },
+        { key: 'dm', label: () => t('Direct messages') },
+        { key: 'bot', label: () => t('Assistant') },
+    ];
+    const grouped = $derived(SECTIONS.map((s) => ({ ...s, items: shown.filter((c) => conversationSection(c.kind) === s.key) }))
+        .filter((s) => s.items.length > 0));
+
     /** The other person of a direct conversation, for their face. */
     const other = (c) => (c.members || []).find((id) => id !== me) ?? me;
 </script>
@@ -30,24 +41,31 @@
         <button type="button" class="pf-conv-icon-btn" title={t('New conversation')} aria-label={t('New conversation')} onclick={() => (dialog = 'new')}>✎</button>
     </header>
     <input class="pf-conv-input" type="search" bind:value={query} placeholder={t('Find a conversation')} aria-label={t('Find a conversation')} />
-    <ul class="pf-conv-list pf-conv-dock-items">
-        {#each shown as c (c.id)}
-            <li>
-                <button type="button" class="pf-conv-item" class:pf-conv-unread={c.unread > 0 && !c.muted} onclick={() => onopen(c.id)}>
-                    {#if c.kind === 'dm'}
-                        <Avatar id={other(c)} name={c.title} former={withFormer(c, me)} online={withFormer(c, me) ? null : !!online[other(c)]} src={c.avatar || avatars[other(c)]} html={isAnalyst(c) ? assistant().html : null} small />
-                    {:else}
-                        <span class="pf-conv-avatar pf-conv-avatar-sm pf-conv-avatar-group" aria-hidden="true">{#if sign(c).image}<img class="pf-conv-avatar-img" src={sign(c).image} alt="" loading="lazy" />{:else}{sign(c).text}{/if}</span>
-                    {/if}
-                    <span class="pf-conv-item-name" class:pf-conv-msg-former={withFormer(c, me)} title={withFormer(c, me) ? t('Deleted profile') : null}>{c.title}</span>
-                    {#if c.muted}<span class="pf-conv-muted-text" title={t('Muted')}>🔕</span>{/if}
-                    {#if c.unread > 0 && !c.muted}<span class="pf-conv-badge">{c.unread}</span>{/if}
-                </button>
-            </li>
+    <div class="pf-conv-dock-items">
+        {#if shown.length === 0}
+            <p class="pf-conv-muted-text">{query ? t('Nothing found.') : t('Start a conversation, or join a channel.')}</p>
         {:else}
-            <li class="pf-conv-muted-text">{query ? t('Nothing found.') : t('Start a conversation, or join a channel.')}</li>
-        {/each}
-    </ul>
+            {#each grouped as section (section.key)}
+                <h3 class="pf-section-title">{section.label()}</h3>
+                <ul class="pf-conv-list">
+                    {#each section.items as c (c.id)}
+                        <li>
+                            <button type="button" class="pf-conv-item" class:pf-conv-unread={c.unread > 0 && !c.muted} onclick={() => onopen(c.id)}>
+                                {#if c.kind === 'dm'}
+                                    <Avatar id={other(c)} name={c.title} former={withFormer(c, me)} online={withFormer(c, me) ? null : !!online[other(c)]} src={c.avatar || avatars[other(c)]} html={isAnalyst(c) ? assistant().html : null} small />
+                                {:else}
+                                    <span class="pf-conv-avatar pf-conv-avatar-sm pf-conv-avatar-group" aria-hidden="true">{#if sign(c).image}<img class="pf-conv-avatar-img" src={sign(c).image} alt="" loading="lazy" />{:else}{sign(c).text}{/if}</span>
+                                {/if}
+                                <span class="pf-conv-item-name" class:pf-conv-msg-former={withFormer(c, me)} title={withFormer(c, me) ? t('Deleted profile') : null}>{c.title}</span>
+                                {#if c.muted}<span class="pf-conv-muted-text" title={t('Muted')}>🔕</span>{/if}
+                                {#if c.unread > 0 && !c.muted}<span class="pf-conv-badge">{c.unread}</span>{/if}
+                            </button>
+                        </li>
+                    {/each}
+                </ul>
+            {/each}
+        {/if}
+    </div>
     <footer class="pf-conv-dock-list-foot">
         <button type="button" class="pf-conv-side-link" onclick={() => (dialog = 'browse')}>+ {t('Browse channels')}</button>
         {#if filesUrl}<a class="pf-conv-side-link" href={filesUrl}>🗂 {t('Files and space')}</a>{/if}
