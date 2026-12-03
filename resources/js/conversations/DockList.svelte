@@ -21,7 +21,9 @@
     // What this reader put away, or let go quiet, on the full sidebar — the same filter here, on
     // this browser's own prefs, and nothing more: no unread-only or hide-muted toggle of its own (FW-619).
     const prefs = $derived(sidebarPrefs(me));
-    const shown = $derived(conversations.filter((c) => !c.archivedAt && !isHidden(c, prefs.hidden) && !isAutoHidden(c, prefs.kept)
+    // A system/integration channel: nobody but a bot ever writes there, and it is not a conversation
+    // to have in the dock at all -- the whole chat still has it, for whoever does want to look (FW-620).
+    const shown = $derived(conversations.filter((c) => !c.archivedAt && c.kind !== 'system' && !isHidden(c, prefs.hidden) && !isAutoHidden(c, prefs.kept)
         && fold(c.title || c.slug || '').includes(fold(query.trim().replace(/^[#@]/, ''))))
         .sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0)));
 

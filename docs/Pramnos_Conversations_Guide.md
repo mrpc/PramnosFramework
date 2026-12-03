@@ -1345,8 +1345,10 @@ application-built sidebar would: a conversation put away by hand (`sidebarPrefs(
 out until a newer message arrives, and one nobody has written in for 30 days leaves on its own
 (`isAutoHidden()`) unless starred, muted, or already picked back — the dock reads the very prefs
 blob such a sidebar already keeps (`pf-conv-side:` + the reader's id), it only has to write `hidden`
-and `kept` into it the same way. Nothing more: no unread-only or hide-muted toggle of its own —
-*Find a conversation* is there for whatever this leaves out.
+and `kept` into it the same way. A system/integration channel (`kind === 'system'`) never shows in
+the dock's list at all — nobody but a bot writes there, not a conversation to have close at hand —
+though it is still there to open from the whole chat. Nothing more: no unread-only or hide-muted
+toggle of its own — *Find a conversation* is there for whatever this leaves out.
 A conversation opens in a small window at the foot of the page — its header has the whole page
 (↗, where the application has one), a ⋮ menu, minimise and close — and as many windows sit side by
 side as the screen fits, three at most, one on a phone. **A new direct or group message opens its
