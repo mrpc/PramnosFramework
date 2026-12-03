@@ -62,7 +62,7 @@ $whoSees = static function (array $now = []) use ($e, $t, $shown, $types, $orgs,
     return $html;
 }; @endphp
 <dialog class="modal pf-dashboard-presets-dialog" data-pf-dashboard-presets-dialog aria-labelledby="pf-dashboard-presets-title">
-    <div class="pf-dashboard-presets">
+    <div class="pf-dashboard-presets modal-box">
         <h3 id="pf-dashboard-presets-title">{{ $t('Presets and dashboards') }}</h3>
         <div class="tabs tabs-bordered mb-3" role="tablist" data-pf-presets-tabs data-active-class="tab-active">
             @php $first = true; foreach ($tabs as $key => $label): @endphp
