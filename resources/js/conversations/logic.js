@@ -380,13 +380,14 @@ export function dockLayout(conversations, windows, width, hidden = {}) {
 
 /**
  * What this reader left in the sidebar — sections folded, each section's sort, only what is
- * unread, faces in the dock or not — from this browser. Nothing kept, or nothing readable, is the
- * sidebar as it starts.
+ * unread, faces in the dock or not, which conversations were put away by hand (`hidden`, id → the
+ * newest message it had then) or picked back after going quiet on their own (`kept`) — from this
+ * browser. Nothing kept, or nothing readable, is the sidebar as it starts.
  *
- * @returns {{collapsed: object, sort: object, unreadOnly: boolean, noFaces: boolean}}
+ * @returns {{collapsed: object, sort: object, unreadOnly: boolean, noFaces: boolean, hidden: Record<number, number>, kept: Record<number, boolean>}}
  */
 export function sidebarPrefs(me, storage = globalThis.localStorage) {
-    const start = { collapsed: {}, sort: {}, unreadOnly: false, noFaces: false };
+    const start = { collapsed: {}, sort: {}, unreadOnly: false, noFaces: false, hidden: {}, kept: {} };
     try {
         const kept = JSON.parse(storage.getItem('pf-conv-side:' + me) || 'null');
 
@@ -394,6 +395,26 @@ export function sidebarPrefs(me, storage = globalThis.localStorage) {
     } catch {
         return start;
     }
+}
+
+/**
+ * Put away from a conversation list with its ×, as the sidebar's: until a message newer than the
+ * one it had then arrives (FW-619 — the dock's own list applies the same filter the sidebar does).
+ */
+export function isHidden(c, hidden = {}) {
+    return hidden[c.id] !== undefined && (c.lastMessageId || 0) <= hidden[c.id];
+}
+
+/** How long with nothing written counts as "not participating", here and in the sidebar. */
+const QUIET_SECONDS = 30 * 86400;
+
+/**
+ * As the sidebar: a conversation nobody has written in for a while leaves a list on its own, the
+ * same as one put away by hand — unless starred, muted (an explicit choice, not inactivity), or the
+ * reader already picked it back (`kept`, once brought back it stays) (FW-619).
+ */
+export function isAutoHidden(c, kept = {}, now = Date.now()) {
+    return !c.starred && !c.muted && !kept[c.id] && (c.lastMessageAt || 0) < now / 1000 - QUIET_SECONDS;
 }
 
 /** Keep what the reader left in the sidebar, for the next page; a browser that refuses keeps nothing. */

@@ -281,8 +281,8 @@ test('the sidebar\'s choices are kept per reader, and storage that fails is the 
     // Assert
     assert.equal(sidebarPrefs(5, storage).collapsed.channels, true);
     assert.equal(sidebarPrefs(5, storage).unreadOnly, true);
-    assert.deepEqual(sidebarPrefs(6, storage), { collapsed: {}, sort: {}, unreadOnly: false, noFaces: false }, 'unreadable');
-    assert.deepEqual(sidebarPrefs(7, broken), { collapsed: {}, sort: {}, unreadOnly: false, noFaces: false }, 'refused');
+    assert.deepEqual(sidebarPrefs(6, storage), { collapsed: {}, sort: {}, unreadOnly: false, noFaces: false, hidden: {}, kept: {} }, 'unreadable');
+    assert.deepEqual(sidebarPrefs(7, broken), { collapsed: {}, sort: {}, unreadOnly: false, noFaces: false, hidden: {}, kept: {} }, 'refused');
 });
 
 /**
@@ -895,4 +895,42 @@ test('conversationSection() sorts every conversation kind into one of four secti
     assert.equal(conversationSection('group'), 'group');
     assert.equal(conversationSection('dm'), 'dm');
     assert.equal(conversationSection('bot'), 'bot');
+});
+
+/**
+ * FW-619: the dock's own list applies the same put-away filter the full sidebar does, mirrored
+ * here from its own `isHidden()` — put away with its × until a newer message arrives than the one
+ * it had then; still shown while open (no `current` concept in a flat, filterable list, unlike the
+ * sidebar's single open pane, so it is left out of this signature).
+ */
+test('isHidden() stays hidden until a message newer than the one it had when put away', async () => {
+    // Arrange
+    const { isHidden } = await load();
+    const c = { id: 5, lastMessageId: 40 };
+
+    // Act & Assert
+    assert.equal(isHidden(c, { 5: 40 }), true, 'put away at its own newest message: still hidden');
+    assert.equal(isHidden({ ...c, lastMessageId: 41 }, { 5: 40 }), false, 'a newer message brings it back');
+    assert.equal(isHidden(c, { 5: 50 }), true, 'hidden after an even newer message than this one: hidden');
+    assert.equal(isHidden(c, {}), false, 'never put away at all');
+});
+
+/**
+ * FW-619: a conversation nobody has written in for 30 days goes quiet on its own, same as one put
+ * away by hand — unless starred or muted (an explicit choice, not inactivity) or already picked
+ * back by the reader (`kept`, which then holds for good).
+ */
+test('isAutoHidden() goes quiet after 30 days of nothing written, unless starred, muted or kept', async () => {
+    // Arrange
+    const { isAutoHidden } = await load();
+    const now = 1_700_000_000_000;
+    const old = { id: 7, lastMessageAt: now / 1000 - 31 * 86400 };
+    const recent = { id: 8, lastMessageAt: now / 1000 - 29 * 86400 };
+
+    // Act & Assert
+    assert.equal(isAutoHidden(old, {}, now), true, 'nothing in 31 days: gone quiet');
+    assert.equal(isAutoHidden(recent, {}, now), false, 'only 29 days: still recent enough');
+    assert.equal(isAutoHidden({ ...old, starred: true }, {}, now), false, 'starred is kept on purpose, never quiet');
+    assert.equal(isAutoHidden({ ...old, muted: true }, {}, now), false, 'muted is its own choice, not inactivity');
+    assert.equal(isAutoHidden(old, { 7: true }, now), false, 'picked back once: stays back for good');
 });

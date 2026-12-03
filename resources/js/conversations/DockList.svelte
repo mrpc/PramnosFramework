@@ -1,14 +1,15 @@
 <script>
     /**
-     * The dock's list: the reader's conversations, newest first, what is unread in bold with its
-     * count; a filter by name; a new conversation or a channel to join; files and space for whoever
-     * manages them; the application's links; and whether the faces show above the launcher.
+     * The dock's list: the reader's conversations, grouped into sections, each newest first; the same
+     * ones the full sidebar's own put-away and gone-quiet filters would leave in it, nothing more
+     * (FW-619); a filter by name; a new conversation or a channel to join; files and space for
+     * whoever manages them; the application's links; and whether the faces show above the launcher.
      */
     import Avatar from './Avatar.svelte';
     import { assistant, isAnalyst } from './extras.js';
     import NewConversation from './NewConversation.svelte';
     import { t } from './t.js';
-    import { fold, withFormer, sign, pageLink, conversationSection } from './logic.js';
+    import { fold, withFormer, sign, pageLink, conversationSection, sidebarPrefs, isHidden, isAutoHidden } from './logic.js';
 
     let { api, me, conversations = [], browse = [], online = {}, avatars = {}, links = [], page = '', popout = false, filesUrl = null, noFaces = false, onopen, onfaces, oncreated, onerror } = $props();
 
@@ -17,7 +18,11 @@
     let query = $state('');
     let dialog = $state(null);          // 'new' | 'browse' | null
 
-    const shown = $derived(conversations.filter((c) => !c.archivedAt && fold(c.title || c.slug || '').includes(fold(query.trim().replace(/^[#@]/, ''))))
+    // What this reader put away, or let go quiet, on the full sidebar — the same filter here, on
+    // this browser's own prefs, and nothing more: no unread-only or hide-muted toggle of its own (FW-619).
+    const prefs = $derived(sidebarPrefs(me));
+    const shown = $derived(conversations.filter((c) => !c.archivedAt && !isHidden(c, prefs.hidden) && !isAutoHidden(c, prefs.kept)
+        && fold(c.title || c.slug || '').includes(fold(query.trim().replace(/^[#@]/, ''))))
         .sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0)));
 
     // Channels, groups, direct messages, the assistant — each its own section, newest first within it,
