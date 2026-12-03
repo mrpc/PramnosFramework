@@ -37,8 +37,13 @@
             : tab === 'ours' ? ours.map((name) => ({ emoji: ':' + name + ':', src: custom[name], name: ':' + name + ':' }))
                 : (CATEGORIES.find((c) => c.key === tab)?.emoji || []).map(([emoji, name]) => ({ emoji, name })));
 
+    // On touch, focusing the search opens the virtual keyboard, which scrolls the nearest
+    // clipping ancestor (the picker renders inline, not in a portal) -- and the scroll listener
+    // below reads that as a click outside and closes the picker before a tap ever lands (FW-622).
     $effect(() => {
-        search?.focus();
+        if (!window.matchMedia('(hover: none)').matches) {
+            search?.focus();
+        }
     });
 
     /**

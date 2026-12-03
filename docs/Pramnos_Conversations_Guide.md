@@ -687,7 +687,10 @@ Messages::react($id, $maria, ':our-heart:');
   the full page would have room; it re-checks on resize as well as when it first opens. The
   picker's own size is clamped to that same room too — a Dock window shorter or narrower than the
   picker's own natural size no longer lets it run past the window's edge, clipped invisibly by the
-  window's own `overflow:hidden`; the picker scrolls internally past that point instead.
+  window's own `overflow:hidden`; the picker scrolls internally past that point instead. On a touch
+  device the emoji picker does not focus its own search field when it opens — focusing it would
+  raise the on-screen keyboard, which scrolls the clipping ancestor the picker floats beside, and
+  the picker reads that scroll as a click outside and closes itself before a tap can land.
 - **Permissions.** Whoever uses the conversations may use the emoji. Managing them takes
   `admin.chat.emoji` (`Access::managesEmoji()`), which only a superuser has by default. Each change
   is written to the audit log (`conversations.emoji_*`).
