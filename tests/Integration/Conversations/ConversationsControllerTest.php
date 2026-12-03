@@ -65,9 +65,11 @@ class ConversationsControllerTest extends TestCase
     }
 
     /**
-     * A conversation with somebody who has no account here shows them by name: in its title on the
-     * sidebar, as `formers` there and with its messages — `{former: true, name}` — and never as a
-     * member with an id somebody could write to.
+     * A conversation with somebody who has no account here shows them by name: in `membersTitle`
+     * (the full roster, for a search or a tooltip) and as `formers` there and with its messages —
+     * `{former: true, name}` — never as a member with an id somebody could write to. The title
+     * itself (FW-616) counts them instead of naming them — "+1 former member" — since the title is
+     * read often and a departed member's name there only ever grows, never shrinks.
      */
     #[DataProvider('databases')]
     public function testSomebodyWithNoAccountIsShownByName(string $type, string $host, int $port, string $user): void
@@ -84,9 +86,33 @@ class ConversationsControllerTest extends TestCase
 
         // Assert
         $row = array_values(array_filter($side['body']['conversations'], static fn (array $c): bool => $c['id'] === $dm))[0];
-        $this->assertSame(['Κώστας Λ.', [['former' => true, 'name' => 'Κώστας Λ.']]], [$row['title'], $row['formers']]);
+        $this->assertSame(['+1 former member', 'Κώστας Λ.', [['former' => true, 'name' => 'Κώστας Λ.']]],
+            [$row['title'], $row['membersTitle'], $row['formers']]);
         $this->assertSame([['former' => true, 'name' => 'Κώστας Λ.']], $open['body']['formers']);
         $this->assertSame([$this->ids['maria']], array_column($open['body']['members'], 'id'), 'members are accounts only');
+    }
+
+    /**
+     * FW-616: a group with real current members plus a name-only former keeps that former in
+     * `membersTitle` (so a search still finds the group by them) but counts, not names, them in
+     * the title itself — the people actually still in it stay readable beside a growing "+N".
+     */
+    #[DataProvider('databases')]
+    public function testAGroupsTitleCountsItsFormerMembersInsteadOfNamingThem(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        Application::getInstance()->applicationInfo['conversations'] = ['usertype' => 30];
+        Application::getInstance()->applicationInfo['features'] = ['conversations'];
+        $group = Conversations::create('group', null, [$this->ids['eleni']], $this->ids['maria'], '',
+            [['name' => 'Κώστας Λ.', 'externalid' => 'slack:U123']]);
+
+        // Act
+        $side = $this->ask('maria', 'conversations');
+
+        // Assert
+        $row = array_values(array_filter($side['body']['conversations'], static fn (array $c): bool => $c['id'] === $group))[0];
+        $this->assertSame(['Ελένη Σ., +1 former member', 'Ελένη Σ., Κώστας Λ.'], [$row['title'], $row['membersTitle']]);
     }
 
     /**

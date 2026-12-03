@@ -134,17 +134,22 @@ class Conversations extends Controller
             foreach ($mine as &$conversation) {
                 // The others in a direct or group conversation who are inactive: when each last signed in.
                 $conversation['inactive'] = (object) array_intersect_key($asleep, array_flip(array_diff($conversation['members'] ?? [], [(int) $me->userid])));
-                // Who has no account here any more, by name: a deleted profile, in the title too.
+                // Who has no account here any more, by name: a deleted profile, in the tooltip, not the title (FW-616).
                 $conversation['formers'] = $gone[$conversation['id']] ?? [];
-                $others = array_merge(array_map(static fn (int $id): string => $people[$id] ?? '#' . $id,
-                    array_values(array_diff($conversation['members'] ?? [], [(int) $me->userid]))), array_column($conversation['formers'], 'name'));
-                // The members, for a group with a name too: a search finds it by either.
-                $conversation['membersTitle'] = implode(', ', $others);
+                $current = array_map(static fn (int $id): string => $people[$id] ?? '#' . $id,
+                    array_values(array_diff($conversation['members'] ?? [], [(int) $me->userid])));
+                $former = array_column($conversation['formers'], 'name');
+                // The full roster, with whoever left — for a search, or a tooltip: a group with a name too.
+                $conversation['membersTitle'] = implode(', ', array_merge($current, $former));
+                // The title itself is its current members only — somebody who left years ago stays in the
+                // tooltip above, not spelled out beside everybody still actually in it.
+                $named = $former === [] ? $current : array_merge($current, [sprintf(count($former) === 1 ? t('+%s former member') : t('+%s former members'),
+                    (string) count($former))]);
                 $conversation['title'] = $conversation['kind'] === 'bot' ? \Pramnos\Conversations\Ask::displayName((string) $conversation['name'])
                     : ($conversation['kind'] === 'group' && (string) ($conversation['name'] ?? '') !== '' ? (string) $conversation['name']
                     : ($conversation['members'] === null ? '#' . $conversation['slug']
                     // Nobody else: one's own dm, one's notes.
-                    : ($others === [] ? ($people[(int) $me->userid] ?? '#' . $me->userid) . ' ' . t('(you)') : implode(', ', $others))));
+                    : ($current === [] && $former === [] ? ($people[(int) $me->userid] ?? '#' . $me->userid) . ' ' . t('(you)') : implode(', ', $named))));
                 if (\Pramnos\Conversations\Ask::isOwn($conversation)) {
                     $conversation['avatar'] = \Pramnos\Llm\Analyst\Analyst::avatar();
                 }

@@ -878,3 +878,19 @@ test('pickerPlacement() also clamps the panel\'s own size when bounds are too sm
     assert.ok(top + maxHeight <= bounds.bottom + 1, 'bottom edge stays inside, off by at most rounding');
     assert.ok(left + maxWidth <= bounds.right + 1, 'right edge stays inside, off by at most rounding');
 });
+
+/**
+ * FW-616: an open conversation window's own title counts former members instead of naming them,
+ * matching the sidebar's title -- their name only ever grew the title, never shrank it.
+ */
+test('groupTitle() counts former members instead of naming them, and falls back to the reader\'s own name', async () => {
+    // Arrange
+    const { groupTitle } = await load();
+
+    // Act & Assert
+    assert.equal(groupTitle(['Ελένη Σ.'], '+1 former member', 'ignored'), 'Ελένη Σ., +1 former member',
+        'a current member stays named; the former is counted, not named');
+    assert.equal(groupTitle(['Ελένη Σ.', 'Νίκος Π.'], '', 'ignored'), 'Ελένη Σ., Νίκος Π.', 'nobody has left: unchanged');
+    assert.equal(groupTitle([], '+1 former member', 'ignored'), '+1 former member', 'only a former member left in it');
+    assert.equal(groupTitle([], '', 'Μαρία Κ. (εσύ)'), 'Μαρία Κ. (εσύ)', 'nobody else at all, current or former: the reader\'s own name');
+});

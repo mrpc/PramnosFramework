@@ -81,10 +81,13 @@ numbers for one conversation.
 
 **A group's name.** A group conversation may have a name of its own, up to 80 characters,
 neither unique nor a `#` name: `create('group', 'Sales shift', …)`. Its title is then that name;
-without one, its title is its members, as before. The sidebar gives every direct and group
-conversation `membersTitle` too, so a search can find a named group by its people as well. Any
-member renames it with `Conversations::rename($id, $name, $by)` (`rename/{id}`, POST `name`), and
-an empty name takes the name away. Somebody not in it is refused (403).
+without one, its title is its current members' names, with `+N former members` appended where
+somebody has left — never the former members' own names spelled out, which would otherwise grow
+and never shrink. The sidebar gives every direct and group conversation `membersTitle` too: the
+full roster, current and former alike, so a search can find a named group by anybody who was ever
+in it, and a tooltip can show the whole history where the title itself stays short. Any member
+renames it with `Conversations::rename($id, $name, $by)` (`rename/{id}`, POST `name`), and an empty
+name takes the name away. Somebody not in it is refused (403).
 - **What a rename leaves.** A line in the conversation says who renamed it and to what. It is
   shown at once and notifies nobody (`Messages::post(…, ['notice' => true])`).
 - **Who is told.** Each member's sidebar is told the new title (`conversation.changed`, with
@@ -229,11 +232,10 @@ Messages::post($dm, null, $text, ['quiet' => true, 'former' => 'slack:U123']);  
 
 Creating the same dm again returns the one there is. Such a member is `participanttype = 'former'`
 and never reads — no unread, no notifications, no read marker — and is not among
-`Conversations::members()`; `Conversations::formers($ids)` lists them, `{former: true, name}`. They
-are in the conversation's title, and the HTTP API gives them as `formers` beside `members` on the
-sidebar and with the messages. The dock shows them greyed, *Deleted profile* on hover, with no card
-or profile to open and nobody to write to; the account in the conversation reads and writes it as
-notes.
+`Conversations::members()`; `Conversations::formers($ids)` lists them, `{former: true, name}`. The
+HTTP API gives them as `formers` beside `members` on the sidebar and with the messages. The dock
+shows them greyed, *Deleted profile* on hover, with no card or profile to open and nobody to write
+to; the account in the conversation reads and writes it as notes.
 
 When such a person turns out to have an account, `Conversations::claimFormer('slack:U123', $userId, $by)`
 puts the account in their place wherever they are kept by that id, read up to the newest message,
