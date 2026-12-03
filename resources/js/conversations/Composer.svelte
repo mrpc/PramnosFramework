@@ -27,6 +27,7 @@
     let chosen = $state(0);
     let current = null;               // the word being completed
     let picking = $state(false);
+    let pickAt = $state(null);                 // the button the emoji picker floats beside
     let gifPicking = $state(false);
     let gifQuery = $state('');                 // what `/gif words` searches for
     let sending = $state(false);
@@ -302,13 +303,13 @@
         <div class="pf-conv-composer-tools">
             <input bind:this={picker} type="file" multiple hidden onchange={(e) => { add(e.currentTarget.files); e.currentTarget.value = ''; }} />
             <button type="button" class="pf-conv-icon-btn" title={t('Attach a file')} aria-label={t('Attach a file')} onclick={() => picker.click()} {disabled}>📎</button>
-            <button type="button" class="pf-conv-icon-btn" title={t('Insert an emoji')} aria-label={t('Insert an emoji')} data-pf-emoji-toggle onclick={() => { gifPicking = false; picking = !picking; }} {disabled}>☺</button>
+            <button type="button" class="pf-conv-icon-btn" title={t('Insert an emoji')} aria-label={t('Insert an emoji')} data-pf-emoji-toggle onclick={(e) => { gifPicking = false; pickAt = e.currentTarget; picking = !picking; }} {disabled}>☺</button>
             {#if gifProvider()}<button type="button" class="pf-conv-icon-btn pf-conv-gif-btn" title={t('Send a GIF')} aria-label={t('Send a GIF')} data-pf-toggle onclick={() => { picking = false; gifQuery = ''; gifPicking = !gifPicking; }} disabled={disabled || sending}>GIF</button>{/if}
             <button type="button" class="pf-conv-send" aria-label={t('Send')} title={t('Send')} disabled={!ready || disabled} onclick={send}>➤</button>
         </div>
     </div>
     {#if picking}
-        <div class="pf-conv-pop-anchor pf-conv-pop-up"><EmojiPicker onpick={insertEmoji} onclose={() => (picking = false)} custom={customEmoji} shortcodes={emoji} /></div>
+        <div class="pf-conv-pop-anchor pf-conv-pop-up"><EmojiPicker onpick={insertEmoji} onclose={() => (picking = false)} custom={customEmoji} shortcodes={emoji} anchor={pickAt} /></div>
     {/if}
     {#if gifPicking}
         <div class="pf-conv-pop-anchor pf-conv-pop-up"><GifPicker {api} onpick={sendGif} onclose={() => (gifPicking = false)} {onerror} initial={gifQuery} /></div>
