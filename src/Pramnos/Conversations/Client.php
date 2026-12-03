@@ -202,8 +202,6 @@ final class Client
             '%s new messages' => t('%s new messages'),
             '%s reply' => t('%s reply'),
             '%s replies' => t('%s replies'),
-            '+%s former member' => t('+%s former member'),
-            '+%s former members' => t('+%s former members'),
             'Put away' => t('Put away'),
             'Conversations' => t('Conversations'),
             'New conversation' => t('New conversation'),

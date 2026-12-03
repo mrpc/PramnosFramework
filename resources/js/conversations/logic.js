@@ -690,21 +690,3 @@ export function sign(c) {
 
     return { text: c.kind === 'bot' ? '⚙' : String((c.members || []).length) };
 }
-
-/**
- * A direct or group conversation's title, as its open window draws it: its current members' names
- * (not the reader's own), with an already-translated "+N former members" label appended where
- * somebody has left -- never their own names spelled out beside everybody still actually in it,
- * which would otherwise grow and never shrink (FW-616). Nobody else at all, current or former: the
- * reader's own name.
- *
- * @param {string[]} others Current members' names, the reader's own left out
- * @param {string} formerLabel The translated "+N former member(s)", or '' where nobody has left
- * @param {string} mine What to show when `others` and `formerLabel` are both empty
- * @returns {string}
- */
-export function groupTitle(others, formerLabel, mine) {
-    const named = formerLabel ? [...others, formerLabel] : others;
-
-    return named.join(', ') || mine;
-}

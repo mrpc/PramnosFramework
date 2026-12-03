@@ -1673,8 +1673,6 @@ return [
     'Disconnect' => 'Αποσύνδεση',
     'Former member' => 'Πρώην μέλος',
     'Deleted profile' => 'Διαγραμμένο προφίλ',
-    '+%s former member' => '+%s πρώην μέλος',
-    '+%s former members' => '+%s πρώην μέλη',
     '(you)' => '(εσύ)',
     'Remove preview' => 'Αφαίρεση προεπισκόπησης',
     'Play' => 'Αναπαραγωγή',

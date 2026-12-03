@@ -141,15 +141,13 @@ class Conversations extends Controller
                 $former = array_column($conversation['formers'], 'name');
                 // The full roster, with whoever left — for a search, or a tooltip: a group with a name too.
                 $conversation['membersTitle'] = implode(', ', array_merge($current, $former));
-                // The title itself is its current members only — somebody who left years ago stays in the
-                // tooltip above, not spelled out beside everybody still actually in it.
-                $named = $former === [] ? $current : array_merge($current, [sprintf(count($former) === 1 ? t('+%s former member') : t('+%s former members'),
-                    (string) count($former))]);
+                // The title itself is its current members only — somebody who left years ago is not
+                // named, and not even counted, beside everybody still actually in it (FW-616 reopen).
                 $conversation['title'] = $conversation['kind'] === 'bot' ? \Pramnos\Conversations\Ask::displayName((string) $conversation['name'])
                     : ($conversation['kind'] === 'group' && (string) ($conversation['name'] ?? '') !== '' ? (string) $conversation['name']
                     : ($conversation['members'] === null ? '#' . $conversation['slug']
-                    // Nobody else: one's own dm, one's notes.
-                    : ($current === [] && $former === [] ? ($people[(int) $me->userid] ?? '#' . $me->userid) . ' ' . t('(you)') : implode(', ', $named))));
+                    // Nobody else currently in it, whether there never was or everybody left: one's own dm, one's notes.
+                    : ($current === [] ? ($people[(int) $me->userid] ?? '#' . $me->userid) . ' ' . t('(you)') : implode(', ', $current))));
                 if (\Pramnos\Conversations\Ask::isOwn($conversation)) {
                     $conversation['avatar'] = \Pramnos\Llm\Analyst\Analyst::avatar();
                 }
@@ -257,7 +255,6 @@ class Conversations extends Controller
                 'handles' => \Pramnos\Conversations\Handles::offered($id, (int) $me->userid),
                 'members' => array_map(static fn (int $person): array => ['id' => $person, 'name' => $names[$person] ?? '#' . $person,
                     'inactive' => $asleep[$person] ?? null, 'avatar' => $faces[$person] ?? null], $members),
-                'formers' => Store::formers([$id])[$id] ?? [],
                 'messages' => $messages, 'pinned' => array_column(Messages::pinned($id), 'id'),
                 'saved' => Inbox::savedIds((int) $me->userid, array_column($messages, 'id')),
                 // The reader's "✓ to-do added" marks.

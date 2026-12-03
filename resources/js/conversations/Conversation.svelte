@@ -10,7 +10,7 @@
     import Card from './Card.svelte';
     import Composer from './Composer.svelte';
     import { t, tn, dayLabel, longDate } from './t.js';
-    import { upsert, replace, timeline, typingNow, TYPING_MS, lastSignIn, mayTakeFocus, failPending, dropOwnPending, tokensToText, groupTitle } from './logic.js';
+    import { upsert, replace, timeline, typingNow, TYPING_MS, lastSignIn, mayTakeFocus, failPending, dropOwnPending, tokensToText } from './logic.js';
     import { assistant, analystState } from './extras.js';
 
     // `openThread`: a thread to open with it — from the sidebar's Threads or Activity.
@@ -21,8 +21,6 @@
     let conversation = $state(null);
     let members = $state([]);
     let handles = $state(undefined);
-    // Who has no account here any more: by name, a deleted profile.
-    let formers = $state([]);
     let messages = $state([]);
     let pinned = $state([]);
     let saved = $state([]);
@@ -54,8 +52,7 @@
     const ASK_MS = 180000;
     const threadTypers = $derived(thread ? Object.values(typingNow(typing, now)).filter((w) => w.thread === thread.root.id).map((w) => w.name) : []);
     const title = $derived(!conversation ? '' : conversation.slug ? conversation.slug : conversation.kind === 'bot' ? (conversation.displayName || conversation.name)
-        : groupTitle(members.filter((m) => m.id !== me).map((m) => m.name), formers.length ? tn(formers.length, '+%s former member', '+%s former members') : '',
-            (names[me] || '') + ' ' + t('(you)')));
+        : members.filter((m) => m.id !== me).map((m) => m.name).join(', ') || (names[me] || '') + ' ' + t('(you)'));
     // A deleted reply leaves no trace in its thread.
     const replies = $derived(thread ? thread.replies.filter((r) => r.deletedAt === null) : []);
     // An owner deletes what others wrote.
@@ -76,7 +73,6 @@
             conversation = answer.conversation;
             members = answer.members;
             handles = answer.handles;
-            formers = answer.formers || [];
             messages = answer.messages;
             pinned = answer.pinned;
             saved = answer.saved ?? [];

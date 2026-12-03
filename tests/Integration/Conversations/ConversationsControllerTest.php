@@ -68,8 +68,9 @@ class ConversationsControllerTest extends TestCase
      * A conversation with somebody who has no account here shows them by name: in `membersTitle`
      * (the full roster, for a search or a tooltip) and as `formers` there and with its messages —
      * `{former: true, name}` — never as a member with an id somebody could write to. The title
-     * itself (FW-616) counts them instead of naming them — "+1 former member" — since the title is
-     * read often and a departed member's name there only ever grows, never shrinks.
+     * itself (FW-616, reopened) never mentions them at all, not even a count: with no current
+     * members left, this is the reader's own dm, same as if the conversation had never had anybody
+     * else in it.
      */
     #[DataProvider('databases')]
     public function testSomebodyWithNoAccountIsShownByName(string $type, string $host, int $port, string $user): void
@@ -86,19 +87,19 @@ class ConversationsControllerTest extends TestCase
 
         // Assert
         $row = array_values(array_filter($side['body']['conversations'], static fn (array $c): bool => $c['id'] === $dm))[0];
-        $this->assertSame(['+1 former member', 'Κώστας Λ.', [['former' => true, 'name' => 'Κώστας Λ.']]],
-            [$row['title'], $row['membersTitle'], $row['formers']]);
-        $this->assertSame([['former' => true, 'name' => 'Κώστας Λ.']], $open['body']['formers']);
+        $this->assertStringEndsWith(' (you)', $row['title'], 'nobody currently in it: the reader\'s own dm, former member or not');
+        $this->assertSame(['Κώστας Λ.', [['former' => true, 'name' => 'Κώστας Λ.']]], [$row['membersTitle'], $row['formers']]);
         $this->assertSame([$this->ids['maria']], array_column($open['body']['members'], 'id'), 'members are accounts only');
     }
 
     /**
-     * FW-616: a group with real current members plus a name-only former keeps that former in
-     * `membersTitle` (so a search still finds the group by them) but counts, not names, them in
-     * the title itself — the people actually still in it stay readable beside a growing "+N".
+     * FW-616, reopened: a group with real current members plus a name-only former keeps that
+     * former in `membersTitle` (so a search still finds the group by them) but the title itself
+     * is built from current members only — not even a count of whoever left, since the owner never
+     * asked for one and a plain sidebar title was what they expected.
      */
     #[DataProvider('databases')]
-    public function testAGroupsTitleCountsItsFormerMembersInsteadOfNamingThem(string $type, string $host, int $port, string $user): void
+    public function testAGroupsTitleNeverMentionsItsFormerMembers(string $type, string $host, int $port, string $user): void
     {
         // Arrange
         $this->boot($type, $host, $port, $user);
@@ -112,7 +113,7 @@ class ConversationsControllerTest extends TestCase
 
         // Assert
         $row = array_values(array_filter($side['body']['conversations'], static fn (array $c): bool => $c['id'] === $group))[0];
-        $this->assertSame(['Ελένη Σ., +1 former member', 'Ελένη Σ., Κώστας Λ.'], [$row['title'], $row['membersTitle']]);
+        $this->assertSame(['Ελένη Σ.', 'Ελένη Σ., Κώστας Λ.'], [$row['title'], $row['membersTitle']]);
     }
 
     /**
