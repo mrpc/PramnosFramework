@@ -1736,7 +1736,7 @@ a.pf-person:hover { background: var(--pf-subtle); }
 .pf-conv-pop-anchor { position: absolute; z-index: 20; top: 1.25rem; right: var(--pf-conv-gutter); }
 .pf-conv-pop-anchor .pf-conv-pop { position: static; }
 .pf-conv-pop-up { top: auto; bottom: calc(100% + 0.35rem); right: 0; }
-.pf-conv-emoji { width: 22rem; max-width: calc(100vw - 2rem); }
+.pf-conv-emoji { width: 22rem; max-width: calc(100vw - 2rem); overflow-y: auto; }
 .pf-conv-emoji-row { display: grid; grid-template-columns: repeat(10, 1fr); gap: 0.1rem; }
 .pf-conv-emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.1rem; max-height: 14rem; overflow-y: auto; }
 .pf-conv-emoji-grid .pf-muted { grid-column: 1 / -1; margin: 0.5rem; }

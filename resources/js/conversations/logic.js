@@ -639,6 +639,36 @@ export function gifCommand(text, enabled) {
 }
 
 /**
+ * Where the emoji picker floats beside its anchor: below it, or above where `bounds` has no room
+ * below — `bounds` is the nearest ancestor that actually clips (a Dock window), not the viewport,
+ * so the picker lands over its own small window rather than wherever the full page has room.
+ *
+ * The panel itself is clamped to fit `bounds` too (FW-615): a window shorter, or narrower, than
+ * the picker's own fixed size otherwise let `top`/`left` land inside bounds while the panel's
+ * bottom or right edge still ran past it, clipped invisibly by the window's `overflow:hidden`.
+ * `maxWidth`/`maxHeight` are what the panel itself must additionally be capped to; the picker
+ * scrolls internally past that, same as the grid already does past its own `max-height`.
+ *
+ * @param {{top: number, bottom: number, left: number}} anchor
+ * @param {{width: number, height: number}} panel
+ * @param {{top: number, left: number, right: number, bottom: number}} bounds
+ * @returns {{top: number, left: number, maxWidth: number, maxHeight: number}}
+ */
+export function pickerPlacement(anchor, panel, bounds) {
+    const maxHeight = Math.max(80, bounds.bottom - bounds.top - 16);
+    const maxWidth = Math.max(80, bounds.right - bounds.left - 16);
+    const height = Math.min(panel.height, maxHeight);
+    const width = Math.min(panel.width, maxWidth);
+    const unclampedTop = anchor.bottom + height + 8 > bounds.bottom
+        ? Math.max(bounds.top + 8, anchor.top - height - 4)
+        : anchor.bottom + 4;
+    const top = Math.max(bounds.top + 8, Math.min(unclampedTop, bounds.bottom - height - 8));
+    const left = Math.max(bounds.left + 8, Math.min(anchor.left, bounds.right - width - 8));
+
+    return { top, left, maxWidth, maxHeight };
+}
+
+/**
  * What stands for a conversation that is not a direct one, in the list, the heads and a window's
  * header: its picture where it has one (`image`, a channel's or a group's own or the application's
  * default), else 🔒 for a private channel, # for a channel, ⚙ for a system one's bot, or a group's
@@ -647,25 +677,6 @@ export function gifCommand(text, enabled) {
  * @param {{kind: string, slug?: string|null, image?: string|null, members?: number[]}} c
  * @returns {{image: string}|{text: string}}
  */
-/**
- * Where the emoji picker floats beside its anchor: below it, or above where `bounds` has no room
- * below — `bounds` is the nearest ancestor that actually clips (a Dock window), not the viewport,
- * so the picker lands over its own small window rather than wherever the full page has room.
- *
- * @param {{top: number, bottom: number, left: number}} anchor
- * @param {{width: number, height: number}} panel
- * @param {{top: number, left: number, right: number, bottom: number}} bounds
- * @returns {{top: number, left: number}}
- */
-export function pickerPlacement(anchor, panel, bounds) {
-    const top = anchor.bottom + panel.height + 8 > bounds.bottom
-        ? Math.max(bounds.top + 8, anchor.top - panel.height - 4)
-        : anchor.bottom + 4;
-    const left = Math.max(bounds.left + 8, Math.min(anchor.left, bounds.right - panel.width - 8));
-
-    return { top, left };
-}
-
 export function sign(c) {
     if (c.image && c.kind !== 'dm') {
         return { image: c.image };

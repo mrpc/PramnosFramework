@@ -66,8 +66,8 @@
         }
         const at = anchor.getBoundingClientRect();
         const bounds = clipBounds(anchor);
-        const { top, left } = pickerPlacement(at, { width: panel.offsetWidth, height: panel.offsetHeight }, bounds);
-        place = `position:fixed;top:${top}px;left:${left}px;z-index:1000`;
+        const { top, left, maxWidth, maxHeight } = pickerPlacement(at, { width: panel.offsetWidth, height: panel.offsetHeight }, bounds);
+        place = `position:fixed;top:${top}px;left:${left}px;max-width:${maxWidth}px;max-height:${maxHeight}px;z-index:1000`;
     }
 
     $effect(() => {

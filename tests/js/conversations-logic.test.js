@@ -852,3 +852,29 @@ test('pickerPlacement() falls back to below the anchor when there is room', asyn
     assert.equal(top, 120 + 4);
     assert.equal(left, 50);
 });
+
+/**
+ * FW-615: a Dock window shorter than the picker's own natural size (tabs+search+grid) must not
+ * let the panel's bottom edge run past the window's own bottom -- `.pf-conv-window`'s
+ * `overflow:hidden` clipped that silently, even though `top`/`left` themselves already landed
+ * inside the window. The panel itself gets clamped to fit, via `maxHeight`/`maxWidth`.
+ */
+test('pickerPlacement() also clamps the panel\'s own size when bounds are too small to hold it', async () => {
+    // Arrange: a Dock window only 300px tall and 280px wide -- shorter and narrower than the
+    // picker's natural 400x352 (tabs+search+grid, and the emoji panel's fixed 22rem).
+    const { pickerPlacement } = await load();
+    const bounds = { top: 100, left: 600, right: 880, bottom: 400 };
+    const panel = { width: 352, height: 400 };
+    const anchor = { top: 150, bottom: 170, left: 620 };
+
+    // Act
+    const { top, left, maxWidth, maxHeight } = pickerPlacement(anchor, panel, bounds);
+
+    // Assert: the panel's own clamped size (maxHeight/maxWidth) never exceeds what bounds has to
+    // offer, and top+maxHeight / left+maxWidth never run past the window's own edges -- the bug
+    // let top+panel.height (the UNCLAMPED size) exceed bounds.bottom even while top itself fit.
+    assert.ok(maxHeight <= bounds.bottom - bounds.top, 'the panel cannot be taller than the window itself');
+    assert.ok(maxWidth <= bounds.right - bounds.left, 'nor wider than the window itself');
+    assert.ok(top + maxHeight <= bounds.bottom + 1, 'bottom edge stays inside, off by at most rounding');
+    assert.ok(left + maxWidth <= bounds.right + 1, 'right edge stays inside, off by at most rounding');
+});

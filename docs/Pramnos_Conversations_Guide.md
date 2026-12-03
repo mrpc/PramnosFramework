@@ -682,7 +682,10 @@ Messages::react($id, $maria, ':our-heart:');
   closes it, and a click outside closes any picker. The room it checks is its nearest clipping
   ancestor (`overflow` other than `visible`) — a Dock window, say — not the browser viewport, so
   inside a small floating window the picker stays over that window rather than landing wherever
-  the full page would have room; it re-checks on resize as well as when it first opens.
+  the full page would have room; it re-checks on resize as well as when it first opens. The
+  picker's own size is clamped to that same room too — a Dock window shorter or narrower than the
+  picker's own natural size no longer lets it run past the window's edge, clipped invisibly by the
+  window's own `overflow:hidden`; the picker scrolls internally past that point instead.
 - **Permissions.** Whoever uses the conversations may use the emoji. Managing them takes
   `admin.chat.emoji` (`Access::managesEmoji()`), which only a superuser has by default. Each change
   is written to the audit log (`conversations.emoji_*`).
