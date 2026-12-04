@@ -140,6 +140,21 @@ class NavRegistry
      *
      * Within each section items are sorted ascending by position.
      *
+     * **Not memoized, on purpose — every call re-evaluates every item's live condition.**
+     * `NavItem::$when` is a closure asked fresh each time (`testAnItemsOwnConditionDecidesWhenItIsDrawn`
+     * exists to keep it that way: the same `(user, features)` pair legitimately draws a different
+     * menu moments apart, e.g. an "Ask" item that is not ready yet, or an admin AI item gated on a
+     * `Settings` key someone just set). A permission check (`Auth\AdminAccess::allows()`) and a
+     * provider registered through {@see provide()} are asked live for the same reason. A cache
+     * keyed only on `(user, features)` would freeze whichever of these happened to be true on the
+     * first call for the rest of the request — wrong, not faster.
+     *
+     * A caller that asks the same question more than once per request — "does this user see item
+     * X" for every one of a dozen widgets, each running its own query inside a provider — pays for
+     * that live re-evaluation every time, and should memoize the *result* itself for the duration
+     * of the request (call once, keep the array), the way a per-widget visibility check already
+     * should. Memoizing here, inside `getForUser()`, is not that; it is the bug above.
+     *
      * @param  User|null  $user            Currently logged-in user, or null for guests.
      * @param  string[]   $enabledFeatures List of enabled feature keys from applicationInfo['features'].
      * @return array<string, NavItem[]>    Keyed by NavSection->value, each value sorted by position.
