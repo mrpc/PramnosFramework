@@ -58,6 +58,9 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
 <header class="admin-header sticky top-0 z-30 bg-base-100 border-b border-base-300">
     <div class="navbar gap-2 px-4 min-h-16">
         <label for="admin-nav" class="btn btn-ghost btn-square btn-sm lg:hidden" aria-label="<?php echo $_e($_lang->_('Menu')); ?>">&#9776;</label>
+        <?php if ($_title !== ''): ?>
+        <h1 class="text-base font-semibold truncate flex-1 min-w-0"><?php echo $_e($_title); ?></h1>
+        <?php endif; ?>
 
         <div class="ms-auto flex items-center gap-1">
             <?php if (\Pramnos\Search\Registry::loadDefinitions()): ?>
@@ -127,11 +130,6 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
             <?php endif; ?>
         </div>
     </div>
-    <?php if ($_title !== ''): ?>
-    <div class="px-4 pb-3 -mt-1">
-        <h1 class="text-base font-semibold truncate"><?php echo $_e($_title); ?></h1>
-    </div>
-    <?php endif; ?>
 </header>
 <script>
 (function () {
