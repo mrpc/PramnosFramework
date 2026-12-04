@@ -2406,8 +2406,28 @@
         window.pfCharts = { draw: drawNew };
 
         drawAll();
-        // Chart.js may arrive after this script: the page's load event comes after both.
-        window.addEventListener('load', function () { drawNew(document); });
+        // Chart.js may arrive after this script. The page's `load` event covers that, but it
+        // waits for every image and script on the page, not just Chart.js — a short poll draws
+        // the first chart as soon as `window.Chart` actually exists instead of whenever the
+        // slowest unrelated asset finishes. `load` stays as the fallback for the rare case
+        // Chart.js is still not there once the poll gives up.
+        var pollForChartTimer = null;
+        (function pollForChart() {
+            var tries = 0;
+            pollForChartTimer = setInterval(function () {
+                tries++;
+                if (typeof window.Chart !== 'undefined') {
+                    clearInterval(pollForChartTimer);
+                    drawNew(document);
+                } else if (tries >= 150) {
+                    clearInterval(pollForChartTimer);
+                }
+            }, 20);
+        })();
+        window.addEventListener('load', function () {
+            if (pollForChartTimer) { clearInterval(pollForChartTimer); }
+            drawNew(document);
+        });
         if (window.MutationObserver) {
             new window.MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
             // Figures inserted later — a dashboard card fetched after a change — are drawn as they arrive.
