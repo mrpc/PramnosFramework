@@ -784,6 +784,10 @@ p.error {
     background: var(--primary-color, #0d6efd); color: var(--surface, #fff);
 }
 .pf-theme-switch button { flex: 1; }
+/* The font-size group's own "A" buttons hint their size visually, not just by label. */
+.pf-theme-switch button[data-pf-fontsize="sm"] { font-size: .8em; }
+.pf-theme-switch button[data-pf-fontsize="lg"] { font-size: 1.15em; }
+.pf-theme-switch button[data-pf-fontsize="xl"] { font-size: 1.3em; }
 
 /* The account menu — a native <details>/<summary>, not a JS dropdown: the summary is
  * never a link (it is a toggle, not a screen), so there is no accessibility trade-off

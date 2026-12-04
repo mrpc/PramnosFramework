@@ -107,10 +107,10 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
                     <li>
                         <div class="px-2 pt-1 text-xs opacity-60"><?php echo $_e($_lang->_('Font size')); ?></div>
                         <div class="flex gap-1 px-2 pb-1" role="group" aria-label="<?php echo $_e($_lang->_('Font size')); ?>">
-                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="sm">A</button>
-                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="md">A</button>
-                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="lg">A</button>
-                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="xl">A</button>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1 text-xs" data-pf-fontsize="sm">A</button>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1 text-sm" data-pf-fontsize="md">A</button>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1 text-base" data-pf-fontsize="lg">A</button>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1 text-lg" data-pf-fontsize="xl">A</button>
                         </div>
                     </li>
                     <?php if (count($_languages) > 1): ?>
