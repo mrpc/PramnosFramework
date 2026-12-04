@@ -40,6 +40,10 @@ The convention is still the answer in the two cases where the schema cannot be a
   and there is no honest single answer — the convention at least produces a name a developer will
   recognise as needing an edit.
 
+A table with no single-column primary key also makes `create:model`'s own summary print a warning
+naming the table and the placeholder property it fell back to, so the edit the convention name
+calls for is seen once at generation time rather than discovered at the first failed save.
+
 ### Generated Model Structure
 
 For a `users` table with `userid`, `username`, `email`, `created_at` and `updated_at`

@@ -4541,10 +4541,24 @@ PHP;
             );
         }
 
+        // $livePrimaryKey is '' on the live-table path only when the table has no single-column
+        // primary key (none, or a composite one) -- buildModelFromWizardColumns() then falls back
+        // to the naming convention silently, and the fallback reads like a real column name
+        // (`crash_reportid`) rather than the placeholder it is. Flagged here so a developer sees
+        // it once, at generation time, instead of discovering it at the first failed save.
+        $pkWarning = '';
+        if (!$isUpdate && empty($wizardColumns) && $livePrimaryKey === '') {
+            $fallbackPk = $this->getSingularPrimaryKey($tableName);
+            $pkWarning = "\nWarning: '{$tableName}' has no single-column primary key (none, or a "
+                . "composite one) -- \${$fallbackPk} in the generated model is a placeholder; edit "
+                . '$primaryKey/$primaryKeyVal in the model by hand.';
+        }
+
         return "Namespace: {$namespace}\n"
             . "Class:     {$className}\n"
             . "File:      {$filename}\n"
             . $testLine
+            . $pkWarning
             . "\n" . ($isUpdate ? "Model updated." : "Model created.");
     }
 

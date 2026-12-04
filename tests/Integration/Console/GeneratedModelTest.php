@@ -34,6 +34,12 @@ class GeneratedModelDummyCommand extends MakeCommandBase
     {
         $this->dbtable = $table;
     }
+
+    /** The same fallback name the generator itself falls back to, for the test to compare against. */
+    public function fallbackPrimaryKey(string $table): string
+    {
+        return $this->getSingularPrimaryKey($table);
+    }
 }
 
 /**
@@ -236,6 +242,59 @@ class GeneratedModelTest extends BaseTestCase
             $content,
             "the model declares a primary key the table does not have, so it can never load a row"
         );
+    }
+
+    /**
+     * A composite primary key gets the naming-convention placeholder, visibly flagged.
+     *
+     * `Model::_save()` addresses a row by exactly one column, so there is no honest single name to
+     * give a table keyed on more than one — a TimescaleDB hypertable's `(id, created_at)` being the
+     * common case. The generator falls back to the same naming convention it uses for a table with
+     * no primary key at all, but previously did so silently: the fallback reads like a real column
+     * name picked for this table (`modelprobe_xxxxid`) rather than the placeholder it is, and a
+     * developer only finds out at the first failed save. Pins the warning the summary now carries,
+     * not only the fallback name itself.
+     */
+    public function testACompositePrimaryKeyGetsAPlaceholderNameAndAWarning(): void
+    {
+        // Arrange
+        $compositeTable = $this->table . '_composite';
+        $quote = $this->db->type === 'postgresql' ? '"' : '`';
+        $q = static fn (string $name): string => $quote . $name . $quote;
+        $ddl = $this->db->type === 'postgresql'
+            ? 'CREATE TABLE ' . $q($compositeTable) . ' ('
+                . $q('id') . ' INTEGER NOT NULL, ' . $q('created_at') . ' TIMESTAMP NOT NULL, '
+                . $q('title') . ' VARCHAR(255) NOT NULL, '
+                . 'PRIMARY KEY (' . $q('id') . ', ' . $q('created_at') . '))'
+            : 'CREATE TABLE ' . $q($compositeTable) . ' ('
+                . $q('id') . ' INT NOT NULL, ' . $q('created_at') . ' DATETIME NOT NULL, '
+                . $q('title') . ' VARCHAR(255) NOT NULL, '
+                . 'PRIMARY KEY (' . $q('id') . ', ' . $q('created_at') . ')) ENGINE=InnoDB';
+        $this->db->query($ddl);
+        $this->command->setDbTable($compositeTable);
+        $file = $this->expectedFile('CompositeProbe');
+        $fallbackPk = $this->command->fallbackPrimaryKey($compositeTable);
+
+        try {
+            // Act
+            $summary = $this->command->callCreateModel('CompositeProbe');
+            $content = (string) file_get_contents($file);
+
+            // Assert — the warning names the table, and the file carries the same fallback property
+            // the warning promised, so the two can never quietly disagree about which name was used.
+            $this->assertStringContainsString(
+                "'{$compositeTable}' has no single-column primary key",
+                $summary,
+                'a composite key fell back to the naming convention with no warning, same as a silent bug'
+            );
+            $this->assertStringContainsString(
+                "public \${$fallbackPk};",
+                $content,
+                'the fallback convention name changed, so the warning no longer names what the model has'
+            );
+        } finally {
+            $this->db->query('DROP TABLE IF EXISTS ' . $quote . $compositeTable . $quote);
+        }
     }
 
     /**
