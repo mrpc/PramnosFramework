@@ -37,7 +37,11 @@ class FeedApi
         $r->get($path, static fn () => (new static())->list())->describeFrom([static::class, 'list']);
     }
 
-    /** One page of the feed, newest first. */
+    /**
+     * List notifications.
+     *
+     * One page of the feed, newest first.
+     */
     public function list(): array
     {
         $feed = $this->feed();
@@ -53,7 +57,11 @@ class FeedApi
         )];
     }
 
-    /** Unread counts: in all, and by the groups app.php declares. */
+    /**
+     * Count unread notifications.
+     *
+     * Unread counts: in all, and by the groups app.php declares.
+     */
     public function count(): array
     {
         $feed = $this->feed();
@@ -67,7 +75,11 @@ class FeedApi
         return ['status' => 200, 'data' => ['unread' => $all, 'groups' => (object) $counts]];
     }
 
-    /** Mark one read: a posted `id`. */
+    /**
+     * Mark one notification read.
+     *
+     * A posted `id`.
+     */
     public function read(): array
     {
         $feed = $this->feed();
@@ -79,7 +91,11 @@ class FeedApi
         return ['status' => 200, 'data' => ['read' => $feed->markRead($id), 'unread' => $feed->unreadCount()]];
     }
 
-    /** Mark every unread one read, in a posted `group` or in all. */
+    /**
+     * Mark all notifications read.
+     *
+     * Every unread one, in a posted `group` or in all.
+     */
     public function readAll(): array
     {
         $feed = $this->feed();

@@ -58,7 +58,7 @@ class ApiRoutesDescribedTest extends TestCase
         // Assert
         $this->assertGreaterThan(100, $count, 'the providers were mounted at all');
         $this->assertSame([], $bare, 'these routes say nothing in the API\'s document: give the answering method a docblock');
-        $this->assertSame('One page of the feed, newest first.', $router->getRoutesWithPermissions()['GET']['/notifications']['route']->getDoc()['summary']);
+        $this->assertSame('List notifications.', $router->getRoutesWithPermissions()['GET']['/notifications']['route']->getDoc()['summary']);
     }
 
     /**
