@@ -162,6 +162,12 @@ theme does — reading `theme-tokens.css`, so a project that declares a dark pal
 `theme` key — the area uses the site theme, as it always has — until it has a sidebar/rail
 layout of its own to generate this from.
 
+Both toolbars carry the appearance toggle inside the account dropdown, not as loose buttons
+beside it — one setting about the signed-in person, read from the one menu that already
+represents them. Below the toolbar, both also show the current screen's `Document::$title` on
+its own row — a heading, not squeezed into the same line as the search box — when a controller
+has set one; a screen that has not shows no row rather than an empty one.
+
 The shortest correct theme — what to write by hand for bootstrap or plain-css, or to start from
 for a tailwind project wanting something different than the generated one — reuses the site's
 `head.php` and `footer.php`, which `init` generated for the project's UI system and its palette.

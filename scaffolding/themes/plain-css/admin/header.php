@@ -76,8 +76,10 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
 };
 
 $_initials = $_user !== null ? mb_strtoupper(mb_substr((string) ($_user->username ?? ''), 0, 1)) : '';
+$_title    = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
 ?>
 <header class="admin-header">
+<div class="admin-header-row">
     <a href="<?php echo $_e(adminUrl()); ?>" class="admin-header-brand"><?php echo $_e((string) ($_app?->applicationInfo['name'] ?? '')); ?></a>
 
     <?php if ($_admin !== [] && \Pramnos\Search\Registry::loadDefinitions()): ?>
@@ -87,12 +89,6 @@ $_initials = $_user !== null ? mb_strtoupper(mb_substr((string) ($_user->usernam
     <div class="admin-header-tools">
         <?php echo \Pramnos\Llm\Analyst\Analyst::headerButton(); ?>
         <?php echo \Pramnos\Html\NotificationBell::render(); ?>
-
-        <div class="pf-theme-switch" role="group" aria-label="Appearance">
-            <button type="button" data-pf-theme="light">Light</button>
-            <button type="button" data-pf-theme="dark">Dark</button>
-            <button type="button" data-pf-theme="system">System</button>
-        </div>
 
         <?php if ($_user !== null): ?>
         <details class="pf-account-menu">
@@ -105,12 +101,24 @@ $_initials = $_user !== null ? mb_strtoupper(mb_substr((string) ($_user->usernam
                 <li><a href="<?php echo $_e($_item->url); ?>"><?php echo $_e($_item->label); ?></a></li>
                 <?php endforeach; ?>
                 <li><a href="<?php echo $_e(sURL); ?>">&larr; Back to the site</a></li>
+                <li class="pf-account-menu-appearance">
+                    <span class="pf-account-menu-label">Appearance</span>
+                    <div class="pf-theme-switch" role="group" aria-label="Appearance">
+                        <button type="button" data-pf-theme="light">Light</button>
+                        <button type="button" data-pf-theme="dark">Dark</button>
+                        <button type="button" data-pf-theme="system">System</button>
+                    </div>
+                </li>
             </ul>
         </details>
         <?php else: ?>
         <a href="<?php echo $_e(sURL); ?>" class="admin-header-back">&larr; Site</a>
         <?php endif; ?>
     </div>
+</div>
+<?php if ($_title !== ''): ?>
+<div class="admin-page-title"><?php echo $_e($_title); ?></div>
+<?php endif; ?>
 </header>
 
 <nav class="admin-nav" aria-label="Administration">
