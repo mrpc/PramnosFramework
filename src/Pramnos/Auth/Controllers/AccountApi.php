@@ -47,6 +47,8 @@ class AccountApi extends Account
     }
 
     /**
+     * List active sessions.
+     *
      * The sessions one is signed in with: each `sid`, address, browser, when last seen and where.
      *
      * @return array<string, mixed>
@@ -118,6 +120,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Set the profile picture.
+     *
      * Set one's profile picture: the upload `photo` (multipart), or `gravatar` = 1 for the
      * Gravatar of one's address.
      *
@@ -154,6 +158,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Export one's data.
+     *
      * Everything the application holds about one, as the page's export gives it (GDPR Article 20).
      *
      * @return array<string, mixed>
@@ -224,6 +230,8 @@ class AccountApi extends Account
     }
 
     /**
+     * List trusted devices.
+     *
      * The devices that skip the second step of signing in, each with its name and whether it is
      * this one.
      *
@@ -235,6 +243,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Forget a trusted device.
+     *
      * Stop trusting a device (`device_id`) — or, with none, every one: each is asked for the
      * second step again.
      *
@@ -254,6 +264,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Trust this application as a device.
+     *
      * Make this application — signed in with its token — a trusted device of the account, so it
      * answers "Is it you trying to sign in?". Only where the application allows it
      * (`auth_push_approval_apps`, off by default); bound to the token, so signing it out ends it.
@@ -273,6 +285,8 @@ class AccountApi extends Account
     }
 
     /**
+     * List pending sign-in approvals.
+     *
      * The sign-ins waiting on one's answer, for a trusted application to show: each its id, the
      * browser and country it came from, when, and the numbers to pick from where it needs one.
      *
@@ -284,6 +298,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Answer a sign-in approval.
+     *
      * Answer a sign-in from a trusted application: `decision` (`approved` or `denied`), and
      * `number` where it asks for one — a wrong number is a refusal, the first answer stands.
      *
