@@ -2,6 +2,20 @@
         <div class="container">
             <div class="footer-content">
                 <p>&copy; <?php echo date('Y'); ?> <?php echo \Pramnos\Application\Application::getInstance()->applicationInfo['name']; ?>. All rights reserved.<?php if (\Pramnos\Security\CookieConsent::enabled()): ?> · <a href="#" data-consent-open><?php echo htmlspecialchars(\Pramnos\Framework\Factory::getLanguage()->_('Cookie settings')); ?></a><?php endif; ?></p>
+                <?php
+                /*
+                 * The administration area's own line: the framework version, when Composer can
+                 * answer it — nothing on a dev checkout with no `vendor/composer/installed.php`,
+                 * rather than a guess. Nowhere else on the site needs to know this.
+                 */
+                if (\Pramnos\Http\AdminArea::isActive()):
+                    $_pfVersion = null;
+                    if (class_exists(\Composer\InstalledVersions::class) && \Composer\InstalledVersions::isInstalled('mrpc/pramnosframework')) {
+                        $_pfVersion = \Composer\InstalledVersions::getPrettyVersion('mrpc/pramnosframework');
+                    }
+                ?>
+                <p class="admin-footer-meta">Pramnos Framework<?php echo $_pfVersion !== null ? ' v' . htmlspecialchars($_pfVersion, ENT_QUOTES, 'UTF-8') : ''; ?></p>
+                <?php endif; ?>
             </div>
         </div>
     </footer>

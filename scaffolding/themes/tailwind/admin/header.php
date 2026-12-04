@@ -18,6 +18,14 @@ $_initials    = $_navUser !== null
     ? mb_strtoupper(mb_substr((string) ($_navUser->username ?? ''), 0, 2))
     : '';
 $_title       = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
+$_role        = \Pramnos\User\Roles::label($_navUser);
+$_email       = (string) ($_navUser->email ?? '');
+$_currentLang = (string) $_lang->currentlang();
+try {
+    $_languages = (array) $_lang::getLanguages();
+} catch (\Throwable) {
+    $_languages = [];
+}
 
 /** Stroked 24×24 paths, so one class controls size and `currentColor` carries the theme. */
 $_icons = [
@@ -70,7 +78,21 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
                         </div>
                     </div>
                 </div>
-                <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box z-40 w-56 p-2 shadow-lg border border-base-300 mt-2">
+                <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box z-40 w-64 p-2 shadow-lg border border-base-300 mt-2">
+                    <li class="pf-account-menu-header flex-row items-center gap-3 px-2 py-2 mb-1 border-b border-base-300">
+                        <div class="avatar avatar-placeholder">
+                            <div class="bg-neutral text-neutral-content w-9 rounded-full">
+                                <span class="text-sm"><?php echo $_e($_initials); ?></span>
+                            </div>
+                        </div>
+                        <div class="flex flex-col min-w-0">
+                            <span class="font-semibold truncate">
+                                <?php echo $_e((string) ($_navUser->username ?? '')); ?>
+                                <?php if ($_role !== null): ?><span class="badge badge-ghost badge-xs uppercase align-middle"><?php echo $_e($_role); ?></span><?php endif; ?>
+                            </span>
+                            <?php if ($_email !== ''): ?><span class="text-xs opacity-60 truncate"><?php echo $_e($_email); ?></span><?php endif; ?>
+                        </div>
+                    </li>
                     <?php foreach ($_userItems as $_item): ?>
                     <li><a href="<?php echo $_e($_item->url); ?>"><?php echo $_icon($_item->icon); ?><?php echo $_e($_item->label); ?></a></li>
                     <?php endforeach; ?>
@@ -82,6 +104,25 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
                             <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-theme="system"><?php echo $_e($_lang->_('System')); ?></button>
                         </div>
                     </li>
+                    <li>
+                        <div class="px-2 pt-1 text-xs opacity-60"><?php echo $_e($_lang->_('Font size')); ?></div>
+                        <div class="flex gap-1 px-2 pb-1" role="group" aria-label="<?php echo $_e($_lang->_('Font size')); ?>">
+                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="sm">A</button>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="md">A</button>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="lg">A</button>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1" data-pf-fontsize="xl">A</button>
+                        </div>
+                    </li>
+                    <?php if (count($_languages) > 1): ?>
+                    <li>
+                        <div class="px-2 pt-1 text-xs opacity-60"><?php echo $_e($_lang->_('Language')); ?></div>
+                        <div class="flex flex-wrap gap-1 px-2 pb-1" role="group" aria-label="<?php echo $_e($_lang->_('Language')); ?>">
+                            <?php foreach ($_languages as $_oneLang): ?>
+                            <button type="button" class="btn btn-xs btn-ghost flex-1<?php echo $_oneLang === $_currentLang ? ' btn-active' : ''; ?>" data-pf-lang="<?php echo $_e((string) $_oneLang); ?>"><?php echo $_e(ucfirst((string) $_oneLang)); ?></button>
+                            <?php endforeach; ?>
+                        </div>
+                    </li>
+                    <?php endif; ?>
                 </ul>
             </div>
             <?php endif; ?>
@@ -118,6 +159,39 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
                 }
             } catch (e) { /* private mode: nothing persists across reloads */ }
             markActive(choice);
+        });
+    });
+
+    /* Same pattern, a second independent group: a page-wide type scale, not the palette. */
+    var sizeButtons = document.querySelectorAll('[data-pf-fontsize]');
+    function markSizeActive(choice) {
+        sizeButtons.forEach(function (btn) {
+            btn.classList.toggle('btn-active', btn.getAttribute('data-pf-fontsize') === choice);
+        });
+    }
+    var storedSize = null;
+    try { storedSize = localStorage.getItem('pf-fontsize'); } catch (e) {}
+    markSizeActive(storedSize || 'md');
+    sizeButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var choice = btn.getAttribute('data-pf-fontsize');
+            try { localStorage.setItem('pf-fontsize', choice); } catch (e) {}
+            document.documentElement.setAttribute('data-fontsize', choice);
+            markSizeActive(choice);
+        });
+    });
+    if (storedSize && storedSize !== 'md') {
+        document.documentElement.setAttribute('data-fontsize', storedSize);
+    }
+
+    /* The language switcher needs no state of its own: the server already rendered which
+     * button is current, from the request that got us here — a click just asks for the
+     * other one, the same `?lang=` `Application::resolveLanguage()` already reads. */
+    document.querySelectorAll('[data-pf-lang]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var url = new URL(window.location.href);
+            url.searchParams.set('lang', btn.getAttribute('data-pf-lang'));
+            window.location.href = url.toString();
         });
     });
 })();

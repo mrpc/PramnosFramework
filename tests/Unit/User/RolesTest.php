@@ -78,6 +78,18 @@ class RolesTest extends TestCase
         $this->assertFalse(Roles::atLeast(null, Roles::MANAGER));
     }
 
+    /** The highest role a person holds, for a badge next to their name — or nothing below manager. */
+    public function testTheHighestRoleAPersonHolds(): void
+    {
+        // Arrange — Act / Assert
+        $this->assertSame('Root', Roles::label((object) ['usertype' => 99]));
+        $this->assertSame('Super', Roles::label((object) ['usertype' => 98]));
+        $this->assertSame('Admin', Roles::label((object) ['usertype' => 90]));
+        $this->assertSame('Manager', Roles::label((object) ['usertype' => 80]));
+        $this->assertNull(Roles::label((object) ['usertype' => 79]), 'a plain user has no role badge to show');
+        $this->assertNull(Roles::label(null));
+    }
+
     /**
      * The developer tools — the DevPanel, Adminer, the debug bar — follow the `root` role, the
      * administration area's floor and superuser the `super` one — and

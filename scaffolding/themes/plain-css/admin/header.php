@@ -77,6 +77,17 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
 
 $_initials = $_user !== null ? mb_strtoupper(mb_substr((string) ($_user->username ?? ''), 0, 1)) : '';
 $_title    = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
+$_role     = \Pramnos\User\Roles::label($_user);
+$_email    = (string) ($_user->email ?? '');
+
+/** Every installed language but this request's own, for the switcher — none when there is one or none at all. */
+$_lang        = \Pramnos\Framework\Factory::getLanguage();
+$_currentLang = (string) $_lang->currentlang();
+try {
+    $_languages = (array) $_lang::getLanguages();
+} catch (\Throwable) {
+    $_languages = [];
+}
 ?>
 <header class="admin-header">
 <div class="admin-header-row">
@@ -97,6 +108,13 @@ $_title    = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
                 <span class="pf-account-name"><?php echo $_e((string) ($_user->username ?? '')); ?></span>
             </summary>
             <ul>
+                <li class="pf-account-menu-header">
+                    <span class="pf-avatar pf-avatar-lg"><?php echo $_e($_initials); ?></span>
+                    <span class="pf-account-menu-identity">
+                        <span class="pf-account-menu-fullname"><?php echo $_e((string) ($_user->username ?? '')); ?><?php echo $_role !== null ? ' <span class="pf-role-badge">' . $_e($_role) . '</span>' : ''; ?></span>
+                        <?php if ($_email !== ''): ?><span class="pf-account-menu-email"><?php echo $_e($_email); ?></span><?php endif; ?>
+                    </span>
+                </li>
                 <?php foreach ($_userItems as $_item): ?>
                 <li><a href="<?php echo $_e($_item->url); ?>"><?php echo $_icon($_item->icon); ?><?php echo $_e($_item->label); ?></a></li>
                 <?php endforeach; ?>
@@ -109,6 +127,25 @@ $_title    = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
                         <button type="button" data-pf-theme="system">System</button>
                     </div>
                 </li>
+                <li class="pf-account-menu-appearance">
+                    <span class="pf-account-menu-label">Font size</span>
+                    <div class="pf-theme-switch" role="group" aria-label="Font size">
+                        <button type="button" data-pf-fontsize="sm">A</button>
+                        <button type="button" data-pf-fontsize="md">A</button>
+                        <button type="button" data-pf-fontsize="lg">A</button>
+                        <button type="button" data-pf-fontsize="xl">A</button>
+                    </div>
+                </li>
+                <?php if (count($_languages) > 1): ?>
+                <li class="pf-account-menu-appearance">
+                    <span class="pf-account-menu-label">Language</span>
+                    <div class="pf-theme-switch" role="group" aria-label="Language">
+                        <?php foreach ($_languages as $_oneLang): ?>
+                        <button type="button" data-pf-lang="<?php echo $_e((string) $_oneLang); ?>"<?php echo $_oneLang === $_currentLang ? ' class="is-active"' : ''; ?>><?php echo $_e(ucfirst((string) $_oneLang)); ?></button>
+                        <?php endforeach; ?>
+                    </div>
+                </li>
+                <?php endif; ?>
             </ul>
         </details>
         <?php else: ?>
@@ -184,6 +221,39 @@ $_title    = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
                 }
             } catch (e) { /* private mode: nothing persists across reloads */ }
             markActive(choice);
+        });
+    });
+
+    /* Same pattern, a second independent group: a page-wide type scale, not the palette. */
+    var sizeButtons = document.querySelectorAll('[data-pf-fontsize]');
+    function markSizeActive(choice) {
+        sizeButtons.forEach(function (btn) {
+            btn.classList.toggle('is-active', btn.getAttribute('data-pf-fontsize') === choice);
+        });
+    }
+    var storedSize = null;
+    try { storedSize = localStorage.getItem('pf-fontsize'); } catch (e) {}
+    markSizeActive(storedSize || 'md');
+    sizeButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var choice = btn.getAttribute('data-pf-fontsize');
+            try { localStorage.setItem('pf-fontsize', choice); } catch (e) {}
+            document.documentElement.setAttribute('data-fontsize', choice);
+            markSizeActive(choice);
+        });
+    });
+    if (storedSize && storedSize !== 'md') {
+        document.documentElement.setAttribute('data-fontsize', storedSize);
+    }
+
+    /* The language switcher needs no state of its own: the server already rendered which
+     * button is current, from the request that got us here — a click just asks for the
+     * other one, the same `?lang=` `Application::resolveLanguage()` already reads. */
+    document.querySelectorAll('[data-pf-lang]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var url = new URL(window.location.href);
+            url.searchParams.set('lang', btn.getAttribute('data-pf-lang'));
+            window.location.href = url.toString();
         });
     });
 })();

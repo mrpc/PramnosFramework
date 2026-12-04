@@ -730,6 +730,8 @@ p.error {
  * template to know which context it is rendering in. */
 .admin-main .container { max-width: none; margin: 0; }
 .admin-body .main-footer { grid-area: footer; }
+.admin-body .main-footer .container { max-width: none; margin: 0; }
+.admin-footer-meta { margin: 0; opacity: .75; font-size: .85em; }
 .admin-nav {
     grid-area: nav;
     position: sticky; top: 0; align-self: start; height: 100vh;
@@ -821,6 +823,30 @@ p.error {
 }
 .pf-account-name { font-size: .9em; }
 @media (max-width: 480px) { .pf-account-name { display: none; } }
+
+/* The dropdown's own header: who is signed in, not just their name — same information
+ * the summary button already carries (avatar, username), plus what the summary has no
+ * room for (role, email). First item in the list, not a link, so it takes no hover state. */
+.pf-account-menu-header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px 12px; border-bottom: 1px solid var(--border-color, #dee2e6); margin-bottom: 4px;
+}
+.pf-avatar-lg { width: 36px; height: 36px; font-size: .95em; }
+.pf-account-menu-identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pf-account-menu-fullname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-account-menu-email { font-size: .82em; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-role-badge {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+    background: var(--bg-subtle, #f1f3f5); font-size: .72em; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .03em; vertical-align: middle;
+}
+
+/* A page-wide type scale, read off `<html data-fontsize>` the same way `data-theme` carries
+ * the palette — independent of it, so either can be set without the other. No "system" step
+ * here: unlike light/dark, there is no OS-level font-size preference to defer to. */
+html[data-fontsize="sm"] { font-size: 87.5%; }
+html[data-fontsize="lg"] { font-size: 112.5%; }
+html[data-fontsize="xl"] { font-size: 125%; }
 
 @media (max-width: 768px) {
     .admin-body { grid-template-areas: "header" "nav" "main" "footer"; grid-template-columns: 1fr; }

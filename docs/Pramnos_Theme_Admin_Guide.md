@@ -172,6 +172,18 @@ The account dropdown's own items — `NavSection::User`, the same list drawn in 
 footer — carry `NavItem::$icon` too, read by the same `$_icon()` helper the rail uses; a user-menu
 item with no icon set still renders fine, just without one.
 
+The dropdown opens on who is signed in, not just their name: an avatar, `Pramnos\User\Roles::label()`
+(`Admin`, `Root`, … — nothing below `manager`, where a badge would say nothing a plain user screen
+does not already) and `User::$email` when it is set. Below the appearance toggle, two more groups:
+a font-size switch (`data-fontsize` on `<html>`, independent of `data-theme` — no "system" step,
+there being no OS-level preference for it to defer to) and, only when more than one language is
+installed, a language switch — a click just sets `?lang=` on the current URL, the same parameter
+`Application::resolveLanguage()` already reads, so it needs no endpoint of its own.
+
+The admin area's own footer line, under the shared site footer's copyright: `Pramnos Framework`,
+with the version appended when `Composer\InstalledVersions` can resolve `mrpc/pramnosframework` —
+nothing on a dev checkout with no installed-packages metadata, rather than a guess.
+
 The shortest correct theme — what to write by hand for bootstrap or plain-css, or to start from
 for a tailwind project wanting something different than the generated one — reuses the site's
 `head.php` and `footer.php`, which `init` generated for the project's UI system and its palette.

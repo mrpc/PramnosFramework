@@ -19,6 +19,13 @@ html, body {
     flex-direction: column;
 }
 
+/* A page-wide type scale, read off `<html data-fontsize>` the same way `data-theme` carries
+ * the palette — independent of it, so either can be set without the other. No "system" step
+ * here: unlike light/dark, there is no OS-level font-size preference to defer to. */
+html[data-fontsize="sm"] { font-size: 87.5%; }
+html[data-fontsize="lg"] { font-size: 112.5%; }
+html[data-fontsize="xl"] { font-size: 125%; }
+
 /* The page ground. daisyUI paints tokens, not elements. */
 body {
     background-color: var(--color-base-200, #f3f4f6);

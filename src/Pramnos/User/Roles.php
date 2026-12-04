@@ -67,4 +67,20 @@ final class Roles
     {
         return $user !== null && (int) ($user->usertype ?? 0) >= self::level($role);
     }
+
+    /**
+     * The highest role a person holds, capitalized for display (`Root`, `Admin`, …) — or `null`
+     * below `manager`, where a badge would say nothing a plain user screen does not already.
+     * `ROOT` outranks `SUPER` outranks `ADMIN` outranks `MANAGER`, same order `DEFAULTS` is in.
+     */
+    public static function label(?object $user): ?string
+    {
+        foreach (array_reverse(self::DEFAULTS, true) as $role => $_level) {
+            if (self::atLeast($user, $role)) {
+                return ucfirst($role);
+            }
+        }
+
+        return null;
+    }
 }
