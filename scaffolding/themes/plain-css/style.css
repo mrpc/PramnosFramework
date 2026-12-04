@@ -673,18 +673,33 @@ p.error {
 
 /* The admin area's own theme (app/themes/admin/): a sidebar nav rather than the
  * site's flat top nav + "Admin ▾" dropdown. Only .admin-* selectors, so this file
- * stays shared with the public site without leaking styles either way. */
-.admin-body { display: flex; flex-direction: column; min-height: 100vh; }
+ * stays shared with the public site without leaking styles either way.
+ *
+ * header.php renders `<header class="admin-header">` and `<nav class="admin-nav">`
+ * as two siblings, ahead of `<main class="admin-main">` — not nav nested inside
+ * main. A grid names where each lands regardless of that DOM order; a flex
+ * container stacking the same siblings top to bottom (the previous rule here)
+ * put the whole nav list, however tall, above main instead of beside it. */
+.admin-body {
+    display: grid;
+    grid-template-areas: "header header" "nav main" "footer footer";
+    grid-template-columns: 220px 1fr;
+    grid-template-rows: auto 1fr auto;
+    min-height: 100vh;
+}
 .admin-header {
+    grid-area: header;
     display: flex; align-items: center; gap: 16px; padding: 10px 20px;
     background: var(--surface, #fff); border-bottom: 1px solid var(--border-color, #dee2e6);
 }
 .admin-header-brand { font-weight: 600; color: var(--text-main, #212529); text-decoration: none; }
 .admin-header-tools { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .admin-header-back { color: var(--text-main, #212529); text-decoration: none; font-size: .9em; }
-.admin-main { display: flex; flex: 1; }
+.admin-main { grid-area: main; }
+.admin-body .main-footer { grid-area: footer; }
 .admin-nav {
-    width: 220px; flex-shrink: 0; background: var(--bg-subtle, #f8f9fa);
+    grid-area: nav;
+    background: var(--bg-subtle, #f8f9fa);
     border-right: 1px solid var(--border-color, #dee2e6); padding: 16px 0;
 }
 .admin-nav ul { list-style: none; margin: 0; padding: 0; }
@@ -695,6 +710,6 @@ p.error {
 .admin-nav ul ul { padding-left: 16px; }
 .admin-nav ul ul a { display: block; padding: 6px 20px; font-size: .92em; opacity: .85; }
 @media (max-width: 768px) {
-    .admin-main { flex-direction: column; }
-    .admin-nav { width: 100%; border-right: none; border-bottom: 1px solid var(--border-color, #dee2e6); }
+    .admin-body { grid-template-areas: "header" "nav" "main" "footer"; grid-template-columns: 1fr; }
+    .admin-nav { border-right: none; border-bottom: 1px solid var(--border-color, #dee2e6); }
 }
