@@ -754,6 +754,7 @@ class Init extends Command
         ));
 
         $this->scaffoldTheme($uiSystem, $appName, $catalog, $enabledFeatures);
+        $this->scaffoldAdminTheme($uiSystem);
         $this->scaffoldFavicons($appName);
         $this->scaffoldLogo();
 
@@ -1322,6 +1323,10 @@ class Init extends Command
          * Somebody below it reaches the area when a role opens a screen to them, under
          * `admin_access = mixed` or `permissions`.
          */
+        // A Tailwind/daisyUI project gets a dedicated admin theme (a navigation rail
+        // instead of the site's top nav — see scaffoldAdminTheme()); bootstrap and
+        // plain-css projects keep using the site theme for the area, as before.
+        $adminThemeLine = $scaffoldTheme === 'tailwind' ? "        'theme'              => 'admin',\n" : '';
         $adminSection = "    // The administration area: mounts src/Admin/ under this prefix.\n"
             . "    // Remove this block and every screen under it becomes unreachable —\n"
             . "    // the controllers are only in scope while the area is.\n"
@@ -1329,6 +1334,7 @@ class Init extends Command
             . "        'prefix'             => 'admin',\n"
             . "        'min_usertype'       => 98,\n"
             . "        'default_controller' => 'Dashboard',\n"
+            . "{$adminThemeLine}"
             . "    ],\n";
 
         $styleLines = "    'app_style' => '$appStyle',\n"
@@ -4340,6 +4346,34 @@ PHP;
             $this->ensureTailwindAssets();
         } else {
             $this->ensureWebFontAssets();
+        }
+    }
+
+    /**
+     * The administration area's own theme — a navigation rail instead of the site theme's
+     * top nav — for a Tailwind/daisyUI project. `scaffoldAppConfig()` points `admin.theme` at
+     * it in the same run (see `$adminThemeLine`), per the contract in
+     * `docs/Pramnos_Theme_Admin_Guide.md`.
+     *
+     * Bootstrap and plain-css projects are left as they were — the area keeps using the site
+     * theme — because neither has a drawer/rail layout of its own yet to generate this from.
+     *
+     * @param string $uiSystem plain-css | bootstrap | tailwind
+     */
+    private function scaffoldAdminTheme(string $uiSystem): void
+    {
+        if ($uiSystem !== 'tailwind') {
+            return;
+        }
+
+        $src  = $this->scaffoldingDir . '/themes/tailwind/admin';
+        $dest = 'app/themes/admin';
+
+        foreach (['theme.html.php', 'head.php', 'header.php', 'footer.php', 'sidebar.php'] as $file) {
+            $path = $src . '/' . $file;
+            if (file_exists($path)) {
+                $this->writeFile($dest . '/' . $file, (string) file_get_contents($path));
+            }
         }
     }
 
