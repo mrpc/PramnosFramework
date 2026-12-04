@@ -23,7 +23,7 @@
  */
 $e = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $t = static fn (string $words): string => function_exists('t') ? (string) t($words) : $words; @endphp
-<div class="{!! !empty($this->embedded) ? 'pf-dashboard-embed' : 'px-4 py-6' !!}">
+<div class="{!! !empty($this->embedded) ? 'pf-dashboard-embed' : '' !!}">
     @if (empty($this->isReport))
     <div class="flex items-center gap-2 mb-4">
         @if (empty($this->embedded))<h2 class="text-2xl font-semibold">{{ ($this->boardTitle ?? '') !== '' ? $this->boardTitle : $t('Dashboard') }}</h2>@elseif (($this->boardTitle ?? '') !== '')<h3 class="text-xl font-semibold">{{ $this->boardTitle }}</h3>@endif
