@@ -476,6 +476,13 @@ class Api extends Application
                     'error'   => 'ValidationError',
                     'errors'  => $ex->errors(),
                 ]);
+            } catch (\Pramnos\Http\TooManyRequestsException $ex) {
+                $this->_sendRetryAfter($ex);
+                return $this->_translateStatus([
+                    'status'  => 429,
+                    'message' => $ex->getMessage(),
+                    'error'   => 'TooManyRequests',
+                ]);
             } catch (\Exception $ex) {
                 return $this->_translateStatus(
                     $ex->getCode() === 403
@@ -576,6 +583,15 @@ class Api extends Application
             ];
             $this->_recordTokenAction($startTime, $errorResponse);
             $doc->addContent($this->_translateStatus($errorResponse));
+        } catch (\Pramnos\Http\TooManyRequestsException $exception) {
+            $this->_sendRetryAfter($exception);
+            $errorResponse = [
+                'status'  => 429,
+                'message' => $exception->getMessage(),
+                'error'   => 'TooManyRequests',
+            ];
+            $this->_recordTokenAction($startTime, $errorResponse);
+            $doc->addContent($this->_translateStatus($errorResponse));
         } catch (\Exception $exception) {
             if ($exception->getCode() === 403) {
                 $lang          = \Pramnos\Framework\Factory::getLanguage();
@@ -602,6 +618,21 @@ class Api extends Application
         }
 
         return null;
+    }
+
+    /**
+     * `Retry-After`, when a rate limiter said how long: the one piece of information a
+     * well-behaved client needs to back off correctly, and the one most likely to go missing
+     * when a bare `header()` call is left to the caller instead (see
+     * {@see \Pramnos\Http\ExceptionHandler::render()}, which carries it the same way for the
+     * exception-handler pipeline — this is the routes.php/controller dispatch path's own
+     * equivalent, both reached here so neither has to remember it separately).
+     */
+    private function _sendRetryAfter(\Pramnos\Http\TooManyRequestsException $ex): void
+    {
+        if ($ex->getRetryAfter() > 0 && PHP_SAPI !== 'cli' && !headers_sent()) {
+            header('Retry-After: ' . $ex->getRetryAfter());
+        }
     }
 
     /**

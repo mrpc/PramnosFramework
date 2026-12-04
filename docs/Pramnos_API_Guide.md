@@ -207,8 +207,11 @@ retry a path that will never work.
 constructor throws — a missing dependency, a failed database connection — answers 500, not
 404. That matters because a 500 gets looked at, while a 404 reads as a path the client
 mistyped and gets ignored. Everything else propagates to the handler that distinguishes a
-`ValidationException`, a 403 by code and a SQL error. **If you have overridden `exec()`**, catch the type rather than matching the
-message:
+`ValidationException` (422), a `TooManyRequestsException` (429, with `Retry-After`), a 403 by
+code and a SQL error — in that order, from a route in `routes.php` as well as from a
+controller action, so a rate limiter thrown from either place answers `429` rather than the
+generic 500 every other exception gets. **If you have overridden `exec()`**, catch the type
+rather than matching the message:
 
 ```php
 catch (\Pramnos\Application\ControllerNotFoundException $exception) {   // 404

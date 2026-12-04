@@ -175,6 +175,41 @@ class ApiTest extends TestCase
     }
 
     /**
+     * A `TooManyRequestsException` from a controller action becomes a 429, not a 500.
+     *
+     * Before this, `_executeCore()`'s controller-dispatch catch only special-cased
+     * `getCode() === 403`; everything else — including a route-level rate limiter's own
+     * exception, which carries code 429 by construction — fell into the generic
+     * "Error loading routes." 500 branch, so a well-behaved client got told the server was
+     * broken instead of told to slow down.
+     */
+    public function testExecuteCoreException429FromController()
+    {
+        // Arrange
+        $api = new class extends Api {
+            public $database;
+            public $applicationInfo = ['name' => 'test'];
+            public $controller = 'test';
+            public $action = 'test';
+            public function __construct() { }
+            public function getController($controller, $userPermissions = []) {
+                return new class {
+                    public function exec($action) {
+                        throw new \Pramnos\Http\TooManyRequestsException('Slow down.', 30);
+                    }
+                };
+            }
+        };
+        $api->database = $this->createMock(\Pramnos\Database\Database::class);
+
+        // Act
+        $api->_executeCore(microtime(true));
+
+        // Assert — 429, not the generic 500 every other non-403 exception used to get
+        $this->assertSame(429, $api->lastStatusCode);
+    }
+
+    /**
      * WHAT: hitting the API with no controller to run emits a proper 404
      *       NotFound JSON envelope (via Api::notFound()) rather than the old
      *       plain-text "There is no controller to run..." message.
@@ -392,6 +427,38 @@ class ApiTest extends TestCase
 
         $api->_executeCore(microtime(true));
         $this->assertTrue(true);
+    }
+
+    /**
+     * A `TooManyRequestsException` thrown from `routes.php` itself becomes a 429, not a 500.
+     *
+     * Same bug as the controller-dispatch path, caught at its own site: `routes.php`'s own
+     * catch only special-cased `getCode() === 403`, so a route-level `RateLimitMiddleware`
+     * throwing its own 429 fell into "Error loading routes." too.
+     */
+    public function testExecuteCoreWithRoutesPhpException429()
+    {
+        // Arrange
+        if (!is_dir(ROOT . '/src/Api')) {
+            mkdir(ROOT . '/src/Api', 0777, true);
+        }
+        file_put_contents(
+            ROOT . '/src/Api/routes.php',
+            '<?php throw new \Pramnos\Http\TooManyRequestsException("Slow down.", 30);'
+        );
+
+        $api = new class extends Api {
+            public $database;
+            public $applicationInfo = ['name' => 'test'];
+            public function __construct() { }
+        };
+        $api->database = $this->createMock(\Pramnos\Database\Database::class);
+
+        // Act
+        $api->_executeCore(microtime(true));
+
+        // Assert — 429, not the generic 500 every other non-403 exception used to get
+        $this->assertSame(429, $api->lastStatusCode);
     }
 
     /**
