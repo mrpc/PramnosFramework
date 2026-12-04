@@ -34,6 +34,13 @@ final class ApiPerformance extends Widget
         return Figures::link($this->id(), 'TokenActions');
     }
 
+    /** Three stat tiles, same reasoning as {@see MetricCard::size()}: content this compact
+     * does not need half the dashboard's width to read. */
+    public function size(): string
+    {
+        return self::SMALL;
+    }
+
     /** The same figures for everybody who may see it: worked out once, kept a while. */
     public function shared(): bool
     {

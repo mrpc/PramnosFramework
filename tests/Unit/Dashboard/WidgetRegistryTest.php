@@ -380,7 +380,7 @@ class WidgetRegistryTest extends TestCase
         // database was already placed: that group is left empty and goes; nope+health likewise;
         // the last keeps one card (users.active is placed) and becomes that card
         $this->assertCount(2, $clean);
-        $this->assertSame(['id' => 'api.performance', 'size' => 'm', 'settings' => []], $clean[1], 'one card left: the card, at its own width');
+        $this->assertSame(['id' => 'api.performance', 'size' => 's', 'settings' => []], $clean[1], 'one card left: the card, at its own width');
         $this->assertTrue(Layouts::isGroup($clean[0]));
         $this->assertSame(['database', 'users.active', 'api.performance'], array_column(Layouts::cards($clean), 'id'));
     }
@@ -526,9 +526,9 @@ class WidgetRegistryTest extends TestCase
 
         // Assert
         $this->assertSame([
-            ['id' => 'users.active', 'size' => 'm', 'settings' => []],
-            ['id' => 'api.performance', 'size' => 'm', 'settings' => []],
-            ['id' => 'database', 'size' => 'm', 'settings' => []],
+            ['id' => 'users.active', 'size' => 's', 'settings' => []],
+            ['id' => 'api.performance', 'size' => 's', 'settings' => []],
+            ['id' => 'database', 'size' => 's', 'settings' => []],
             ['id' => 'health', 'size' => 'full', 'settings' => []],
         ], $admin);
         $this->assertSame([], $staff);
@@ -560,7 +560,7 @@ class WidgetRegistryTest extends TestCase
         $this->assertSame([
             ['id' => 'orders', 'size' => 'm', 'settings' => []],
             ['id' => 'health', 'size' => 'full', 'settings' => []],
-            ['id' => 'database', 'size' => 'm', 'settings' => []],
+            ['id' => 'database', 'size' => 's', 'settings' => []],
         ], $admin);
         $this->assertSame([['id' => 'orders', 'size' => 'm', 'settings' => []]], $staff, 'what they may not have is gone');
         $this->assertSame([], Layouts::clean('not a list', self::user(90)));

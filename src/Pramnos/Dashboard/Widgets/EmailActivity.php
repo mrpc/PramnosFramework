@@ -50,6 +50,13 @@ final class EmailActivity extends Widget
         return Figures::link($this->id(), 'Emails');
     }
 
+    /** A handful of stat tiles, same reasoning as {@see MetricCard::size()}: content this
+     * compact does not need half the dashboard's width to read. */
+    public function size(): string
+    {
+        return self::SMALL;
+    }
+
     public function render(): string
     {
         $history = new \Pramnos\Email\SendHistory();
