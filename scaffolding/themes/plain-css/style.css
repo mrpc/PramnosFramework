@@ -376,8 +376,16 @@ p.error {
 .form-row > [class*="col-"] { padding: 0 0.25rem; }
 
 /* Card / Portlet */
-.card, .kt-portlet { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.5rem; margin-bottom: 1rem; }
-.card-header, .kt-portlet__head { background: #f1f5f9; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0; border-radius: 0.5rem 0.5rem 0 0; display: flex; align-items: center; justify-content: space-between; }
+.card, .kt-portlet {
+    background: var(--surface, #fff); border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 0.5rem; margin-bottom: 1rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+.card-header, .kt-portlet__head {
+    background: var(--bg-subtle, #f1f5f9); padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color, #e2e8f0); border-radius: 0.5rem 0.5rem 0 0;
+    display: flex; align-items: center; justify-content: space-between;
+}
 .card-body, .kt-portlet__body { padding: 1rem; }
 .kt-portlet__head-label, .kt-portlet__head-toolbar { display: flex; align-items: center; }
 .kt-portlet__head-title { font-size: 1rem; font-weight: 600; margin: 0; }
@@ -680,15 +688,24 @@ p.error {
  * main. A grid names where each lands regardless of that DOM order; a flex
  * container stacking the same siblings top to bottom (the previous rule here)
  * put the whole nav list, however tall, above main instead of beside it. */
+/* `nav` is its own column across every row, not a cell in the header's row: a sidebar
+ * that only spans the "nav main" row stretches to match main's height, so on a tall
+ * page its own pinned footer (`.admin-nav-footer`) ends up far below the viewport,
+ * floating over whatever the page's real footer draws at that height. Giving it the
+ * whole column and `position: sticky; height: 100vh` instead makes it the one fixed
+ * rail that the header, main content and page footer scroll past — same shape as the
+ * tailwind theme's `drawer-side`, which never had this bug because daisyUI's drawer
+ * already works this way. */
 .admin-body {
     display: grid;
-    grid-template-areas: "header header" "nav main" "footer footer";
+    grid-template-areas: "nav header" "nav main" "nav footer";
     grid-template-columns: 220px 1fr;
     grid-template-rows: auto 1fr auto;
     min-height: 100vh;
 }
 .admin-header {
     grid-area: header;
+    position: sticky; top: 0; z-index: 5;
     display: flex; flex-direction: column; padding: 10px 20px 0;
     background: var(--surface, #fff); border-bottom: 1px solid var(--border-color, #dee2e6);
 }
@@ -715,6 +732,7 @@ p.error {
 .admin-body .main-footer { grid-area: footer; }
 .admin-nav {
     grid-area: nav;
+    position: sticky; top: 0; align-self: start; height: 100vh;
     display: flex; flex-direction: column;
     background: var(--bg-subtle, #f8f9fa);
     border-right: 1px solid var(--border-color, #dee2e6); padding: 16px 0;
@@ -806,5 +824,9 @@ p.error {
 
 @media (max-width: 768px) {
     .admin-body { grid-template-areas: "header" "nav" "main" "footer"; grid-template-columns: 1fr; }
-    .admin-nav { border-right: none; border-bottom: 1px solid var(--border-color, #dee2e6); }
+    .admin-nav {
+        position: static; height: auto;
+        border-right: none; border-bottom: 1px solid var(--border-color, #dee2e6);
+    }
+    .admin-header { position: static; }
 }
