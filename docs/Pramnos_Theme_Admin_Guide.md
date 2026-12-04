@@ -400,12 +400,16 @@ $colorScheme = $theme->getSetting('color_scheme');
 $enableSidebar = $theme->getSetting('enable_sidebar');
 $footerText = $theme->getSetting('footer_text');
 
-// Use in templates
+// Use in templates — add the class with addBodyClass(), not written on <body> itself:
+// Theme::loadtheme() keeps only what is between this file's <body> and </body> tags and
+// discards the tag's own attributes, so a class written there never reaches the real one.
+$this->document->addBodyClass('color-scheme-' . $colorScheme);
+?>
 <?php if ($logoUrl) : ?>
     <img src="<?php echo $logoUrl; ?>" alt="Site Logo" class="site-logo">
 <?php endif; ?>
 
-<body class="color-scheme-<?php echo $colorScheme; ?>">
+<body>
 
 <?php if ($enableSidebar) : ?>
     <aside class="sidebar">
