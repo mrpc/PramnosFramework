@@ -670,3 +670,31 @@ p.error {
 .pf-ok   { background: #d1e7dd; color: #0f5132; }
 .pf-warn { background: #fff3cd; color: #664d03; }
 .pf-bad  { background: #f8d7da; color: #842029; }
+
+/* The admin area's own theme (app/themes/admin/): a sidebar nav rather than the
+ * site's flat top nav + "Admin ▾" dropdown. Only .admin-* selectors, so this file
+ * stays shared with the public site without leaking styles either way. */
+.admin-body { display: flex; flex-direction: column; min-height: 100vh; }
+.admin-header {
+    display: flex; align-items: center; gap: 16px; padding: 10px 20px;
+    background: var(--surface, #fff); border-bottom: 1px solid var(--border-color, #dee2e6);
+}
+.admin-header-brand { font-weight: 600; color: var(--text-main, #212529); text-decoration: none; }
+.admin-header-tools { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.admin-header-back { color: var(--text-main, #212529); text-decoration: none; font-size: .9em; }
+.admin-main { display: flex; flex: 1; }
+.admin-nav {
+    width: 220px; flex-shrink: 0; background: var(--bg-subtle, #f8f9fa);
+    border-right: 1px solid var(--border-color, #dee2e6); padding: 16px 0;
+}
+.admin-nav ul { list-style: none; margin: 0; padding: 0; }
+.admin-nav > ul > li > a {
+    display: block; padding: 8px 20px; color: var(--text-main, #212529); text-decoration: none;
+}
+.admin-nav > ul > li > a:hover { background: var(--border-color, #dee2e6); }
+.admin-nav ul ul { padding-left: 16px; }
+.admin-nav ul ul a { display: block; padding: 6px 20px; font-size: .92em; opacity: .85; }
+@media (max-width: 768px) {
+    .admin-main { flex-direction: column; }
+    .admin-nav { width: 100%; border-right: none; border-bottom: 1px solid var(--border-color, #dee2e6); }
+}

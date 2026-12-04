@@ -142,9 +142,13 @@ first. Write such an override in `@layer utilities` or outside any layer.
 `app/themes/admin/`, a `drawer` navigation rail built from `NavSection::Admin`, a toolbar with
 the search box, the side panel button, the notification bell and a user menu read from
 `NavSection::User`, and a light/dark/system toggle — wired in by setting `admin.theme` to
-`'admin'` in the generated `app.php`. Bootstrap and plain-css projects still get no `theme` key:
-the area uses the site theme, as it always has, until one of those UI systems has a rail layout
-of its own to generate this from.
+`'admin'` in the generated `app.php`.
+
+A plain-css project gets the same wiring with a plainer shell: `header.php` draws the nested
+`NavSection::Admin` sidebar itself, there is no separate `sidebar.php`, and the search box, side
+panel button and notification bell are the same framework components with no appearance toggle.
+Bootstrap still gets no `theme` key — the area uses the site theme, as it always has — until it
+has a sidebar/rail layout of its own to generate this from.
 
 The shortest correct theme — what to write by hand for bootstrap or plain-css, or to start from
 for a tailwind project wanting something different than the generated one — reuses the site's

@@ -1323,10 +1323,12 @@ class Init extends Command
          * Somebody below it reaches the area when a role opens a screen to them, under
          * `admin_access = mixed` or `permissions`.
          */
-        // A Tailwind/daisyUI project gets a dedicated admin theme (a navigation rail
-        // instead of the site's top nav — see scaffoldAdminTheme()); bootstrap and
-        // plain-css projects keep using the site theme for the area, as before.
-        $adminThemeLine = $scaffoldTheme === 'tailwind' ? "        'theme'              => 'admin',\n" : '';
+        // A Tailwind/daisyUI or plain-css project gets a dedicated admin theme (a
+        // sidebar/rail nav instead of the site's flat top nav — see
+        // scaffoldAdminTheme()); bootstrap keeps using the site theme for the area,
+        // as before.
+        $adminThemeLine = in_array($scaffoldTheme, ['tailwind', 'plain-css'], true)
+            ? "        'theme'              => 'admin',\n" : '';
         $adminSection = "    // The administration area: mounts src/Admin/ under this prefix.\n"
             . "    // Remove this block and every screen under it becomes unreachable —\n"
             . "    // the controllers are only in scope while the area is.\n"
@@ -4350,23 +4352,23 @@ PHP;
     }
 
     /**
-     * The administration area's own theme — a navigation rail instead of the site theme's
-     * top nav — for a Tailwind/daisyUI project. `scaffoldAppConfig()` points `admin.theme` at
-     * it in the same run (see `$adminThemeLine`), per the contract in
+     * The administration area's own theme — a sidebar/rail nav instead of the site theme's
+     * flat top nav — for Tailwind/daisyUI and plain-css projects. `scaffoldAppConfig()` points
+     * `admin.theme` at it in the same run (see `$adminThemeLine`), per the contract in
      * `docs/Pramnos_Theme_Admin_Guide.md`.
      *
-     * Bootstrap and plain-css projects are left as they were — the area keeps using the site
-     * theme — because neither has a drawer/rail layout of its own yet to generate this from.
+     * Bootstrap is left as it was — the area keeps using the site theme — because it has no
+     * rail/sidebar layout of its own yet to generate this from.
      *
      * @param string $uiSystem plain-css | bootstrap | tailwind
      */
     private function scaffoldAdminTheme(string $uiSystem): void
     {
-        if ($uiSystem !== 'tailwind') {
+        if (!in_array($uiSystem, ['tailwind', 'plain-css'], true)) {
             return;
         }
 
-        $src  = $this->scaffoldingDir . '/themes/tailwind/admin';
+        $src  = $this->scaffoldingDir . '/themes/' . $uiSystem . '/admin';
         $dest = 'app/themes/admin';
 
         foreach (['theme.html.php', 'head.php', 'header.php', 'footer.php', 'sidebar.php'] as $file) {

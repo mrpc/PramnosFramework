@@ -11,12 +11,12 @@ use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * A Tailwind/daisyUI project gets a dedicated administration theme — a navigation rail
- * instead of the site theme's top nav, per the contract in
+ * A Tailwind/daisyUI or plain-css project gets a dedicated administration theme — a
+ * sidebar/rail nav instead of the site theme's flat top nav, per the contract in
  * `docs/Pramnos_Theme_Admin_Guide.md` — and the generated config points the area at it.
  *
- * Bootstrap and plain-css projects are deliberately left as before: the area keeps using
- * the site theme, because neither UI system has the rail layout this generates from yet.
+ * Bootstrap is deliberately left as before: the area keeps using the site theme, because
+ * it has no sidebar/rail layout this generates from yet.
  */
 #[CoversClass(Init::class)]
 class InitAdminThemeTest extends TestCase
@@ -97,13 +97,39 @@ class InitAdminThemeTest extends TestCase
     }
 
     /**
-     * Plain-css is unaffected: no rail layout is generated for it, and the area keeps
-     * reading the site theme (no `theme` key), exactly as before this change.
+     * plain-css has no `sidebar.php` of its own — its nav is part of `header.php`, as the
+     * guide's own minimal example does it — so that one file is allowed to be missing.
      */
-    public function testPlainCssProjectsAreUnaffected(): void
+    public function testPlainCssProjectsGetTheAdminThemeWiredIn(): void
     {
         // Act
         $this->scaffold('plain-css');
+
+        // Assert — the files the guide's checklist requires.
+        foreach (['theme.html.php', 'head.php', 'header.php', 'footer.php'] as $file) {
+            $this->assertFileExists(
+                $this->tmpDir . '/app/themes/admin/' . $file,
+                "the admin theme guide requires $file"
+            );
+        }
+        $this->assertFileDoesNotExist($this->tmpDir . '/app/themes/admin/sidebar.php');
+
+        $layout = (string) file_get_contents($this->tmpDir . '/app/themes/admin/theme.html.php');
+        $this->assertStringContainsString('[MODULE]', $layout);
+        $this->assertStringContainsString('<body', $layout);
+
+        $config = require $this->tmpDir . '/app/app.php';
+        $this->assertSame('admin', $config['admin']['theme'] ?? null);
+    }
+
+    /**
+     * Bootstrap is unaffected: no sidebar/rail layout is generated for it, and the area
+     * keeps reading the site theme (no `theme` key), exactly as before this change.
+     */
+    public function testBootstrapProjectsAreUnaffected(): void
+    {
+        // Act
+        $this->scaffold('bootstrap');
 
         // Assert
         $this->assertDirectoryDoesNotExist($this->tmpDir . '/app/themes/admin');
