@@ -59,13 +59,12 @@ $_icon = static function (?string $name) use ($_icons, $_e): string {
     <div class="navbar gap-2 px-4 min-h-16">
         <label for="admin-nav" class="btn btn-ghost btn-square btn-sm lg:hidden" aria-label="<?php echo $_e($_lang->_('Menu')); ?>">&#9776;</label>
 
-        <?php if (\Pramnos\Search\Registry::loadDefinitions()): ?>
-        <div class="flex-1 max-w-md">
-            <?php echo (new \Pramnos\Html\SearchBox())->render(); ?>
-        </div>
-        <?php endif; ?>
-
         <div class="ms-auto flex items-center gap-1">
+            <?php if (\Pramnos\Search\Registry::loadDefinitions()): ?>
+            <div class="w-48 md:w-56">
+                <?php echo (new \Pramnos\Html\SearchBox())->render(); ?>
+            </div>
+            <?php endif; ?>
             <?php echo \Pramnos\Llm\Analyst\Analyst::headerButton(); ?>
             <?php echo \Pramnos\Html\NotificationBell::headerButton('', '', ['url' => adminUrl('Notifications')]); ?>
 

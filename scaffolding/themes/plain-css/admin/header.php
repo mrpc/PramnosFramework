@@ -93,11 +93,10 @@ try {
 <div class="admin-header-row">
     <a href="<?php echo $_e(adminUrl()); ?>" class="admin-header-brand"><?php echo $_e((string) ($_app?->applicationInfo['name'] ?? '')); ?></a>
 
-    <?php if ($_admin !== [] && \Pramnos\Search\Registry::loadDefinitions()): ?>
-        <div class="pf-omnibox-item"><?php echo (new \Pramnos\Html\SearchBox())->render(); ?></div>
-    <?php endif; ?>
-
     <div class="admin-header-tools">
+        <?php if ($_admin !== [] && \Pramnos\Search\Registry::loadDefinitions()): ?>
+        <div class="pf-omnibox-item"><?php echo (new \Pramnos\Html\SearchBox())->render(); ?></div>
+        <?php endif; ?>
         <?php echo \Pramnos\Llm\Analyst\Analyst::headerButton(); ?>
         <?php echo \Pramnos\Html\NotificationBell::render(); ?>
 
