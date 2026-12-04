@@ -190,7 +190,7 @@ class AccountApiTest extends BaseTestCase
         // Assert
         $this->assertArrayHasKey('/account/me/password', $routes['POST']);
         $this->assertArrayHasKey('/account/me/sessions/{sid}', $routes['DELETE']);
-        $this->assertSame('Delete one\'s account for good: `password`, and `confirmation` = `DELETE`.',
+        $this->assertSame('Delete your account.',
             $routes['POST']['/account/me/delete']['route']->getDoc()['summary']);
     }
 }

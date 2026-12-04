@@ -59,6 +59,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Sign out a session.
+     *
      * Sign one of one's sessions out, by its `sid`.
      *
      * @return array<string, mixed>
@@ -75,6 +77,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Change your password.
+     *
      * Change one's password: `current_password`, `new_password`, `confirm_password`.
      *
      * The policy and the passwords used before apply, as on the page. Where the application asks
@@ -98,6 +102,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Update your profile.
+     *
      * Change one's name, address and phone: `firstname`, `lastname`, `email`, `phone`.
      *
      * A changed address is told to the old one, and the fields changed to the applications that
@@ -144,6 +150,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Remove the profile picture.
+     *
      * Take one's profile picture away.
      *
      * @return array<string, mixed>
@@ -176,6 +184,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Delete your account.
+     *
      * Delete one's account for good: `password`, and `confirmation` = `DELETE`.
      *
      * As on the page: the scheduled tasks handed over first where `tasks` chooses
@@ -203,6 +213,8 @@ class AccountApi extends Account
     }
 
     /**
+     * List authorized applications.
+     *
      * The applications one has given access to one's account.
      *
      * @return array<string, mixed>
@@ -213,6 +225,8 @@ class AccountApi extends Account
     }
 
     /**
+     * Revoke an application's access.
+     *
      * Take an application's access away, by its `client_id`: its tokens with it.
      *
      * @return array<string, mixed>
