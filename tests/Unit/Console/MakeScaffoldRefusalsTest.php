@@ -325,7 +325,7 @@ class MakeScaffoldRefusalsTest extends TestCase
     {
         // Arrange
         $slug = 'refusal_duplicate';
-        $dir  = APP_PATH . DS . 'migrations';
+        $dir  = APP_PATH . DS . 'Migrations';
         if (!is_dir($dir)) {
             @mkdir($dir, 0755, true);
             $this->cleanup[] = $dir;

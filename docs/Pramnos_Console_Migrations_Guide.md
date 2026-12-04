@@ -18,7 +18,7 @@ Part of the [console guide](Pramnos_Console_Guide.md).
 php bin/pramnos create:migration create_users_table
 ```
 
-This writes `app/migrations/<Y_m_d_His>_create_users_table.php` — the timestamp prefix keeps
+This writes `app/Migrations/<Y_m_d_His>_create_users_table.php` — the timestamp prefix keeps
 the files in order — rendered from `scaffolding/templates/migration.stub`:
 
 ```php
@@ -55,7 +55,7 @@ final class CreateUsersTable extends Migration
 ```
 
 The class name is the PascalCase of the name given. There is no registry to update: the
-migration loader discovers every file in `app/migrations/`, and `php bin/pramnos migrate`
+migration loader discovers every file in `app/Migrations/`, and `php bin/pramnos migrate`
 runs the pending ones. Called **without** a name, `create:migration` starts the
 [interactive wizard](#interactive-migration-wizard) instead.
 
@@ -166,7 +166,7 @@ The wizard collects the full schema definition — columns, types, nullable/defa
  Add timestamps (created_at / updated_at)? [yes]
  Add another table to this migration? [no]:
 
- ✓ Migration created: app/migrations/2026_05_06_120000_create_users_table.php
+ ✓ Migration created: app/Migrations/2026_05_06_120000_create_users_table.php
 
  Personal data — add this to your application config (app.php), or those rows
  are readable by every diagnostic tool that reads the database:

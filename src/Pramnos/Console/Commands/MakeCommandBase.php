@@ -521,8 +521,11 @@ abstract class MakeCommandBase extends Command
         }
         $fullNamespace = $namespace . '\\Migrations';
 
-        // Directory: app/migrations/ (discovered automatically by MigrationLoader)
-        $migrationDir = APP_PATH . DS . 'migrations';
+        // Directory: app/Migrations/ (discovered automatically by MigrationLoader) -- capital M,
+        // matching MigrationLoader::resolveDefaultDirectories() and the `migrate` command's own
+        // default; a lowercase 'migrations' here was never scanned by either on a case-sensitive
+        // filesystem, so every migration this command wrote there went undiscovered (FW-623).
+        $migrationDir = APP_PATH . DS . 'Migrations';
         if (!is_dir($migrationDir) && !mkdir($migrationDir, 0755, true)) {
             throw new \Exception('Cannot create migrations directory.');
         }
@@ -1394,7 +1397,8 @@ abstract class MakeCommandBase extends Command
         $slug      = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(strip_tags($description))), '_');
         $className = str_replace(' ', '', ucwords(str_replace('_', ' ', $slug)));
         $timestamp = date('Y_m_d_His');
-        $migDir    = APP_PATH . DS . 'migrations';
+        // Capital M: see the note in createMigration() above (FW-623).
+        $migDir    = APP_PATH . DS . 'Migrations';
         if (!is_dir($migDir)) {
             mkdir($migDir, 0755, true);
         }

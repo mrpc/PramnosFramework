@@ -225,13 +225,13 @@ class MakeCommandGeneratorsTest extends TestCase
         }
 
         // Also wipe any migrations created during this test by wildcard
-        $migrationFiles = glob(APP_PATH . '/migrations/*_create_test_items_table.php');
+        $migrationFiles = glob(APP_PATH . '/Migrations/*_create_test_items_table.php');
         if ($migrationFiles !== false) {
             foreach ($migrationFiles as $file) {
                 unlink($file);
             }
         }
-        $migrationFiles = glob(APP_PATH . '/migrations/*_create_products_table.php');
+        $migrationFiles = glob(APP_PATH . '/Migrations/*_create_products_table.php');
         if ($migrationFiles !== false) {
             foreach ($migrationFiles as $file) {
                 unlink($file);
@@ -390,7 +390,7 @@ class MakeCommandGeneratorsTest extends TestCase
         $output = $this->command->createMigration('create test items table');
         $this->assertStringContainsString('CreateTestItemsTable', $output);
         
-        $files = glob(APP_PATH . '/migrations/*_create_test_items_table.php');
+        $files = glob(APP_PATH . '/Migrations/*_create_test_items_table.php');
         $this->assertCount(1, $files);
     }
 
@@ -402,7 +402,7 @@ class MakeCommandGeneratorsTest extends TestCase
     {
         // Act
         $output = $this->command->createMigration('CreateWidgetPartsTable');
-        $files  = glob(APP_PATH . '/migrations/*_create_widget_parts_table.php');
+        $files  = glob(APP_PATH . '/Migrations/*_create_widget_parts_table.php');
         foreach ($files as $file) {
             $this->addCleanup($file);
         }
@@ -490,7 +490,7 @@ class MakeCommandGeneratorsTest extends TestCase
         
         $this->assertStringContainsString('create_products_table.php', $result);
         
-        $files = glob(APP_PATH . '/migrations/*_create_products_table.php');
+        $files = glob(APP_PATH . '/Migrations/*_create_products_table.php');
         $this->assertCount(1, $files);
     }
     public function testCreateModel(): void

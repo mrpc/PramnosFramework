@@ -24,14 +24,11 @@ class NoFixtureDirectoryDiffersOnlyByCaseTest extends TestCase
     /**
      * Pairs allowed to differ only by case, because their contents never collide when merged.
      *
-     * The two fixture roots, which have different jobs; and the fixture application's
-     * `Migrations` (legacy migration classes, loaded by name) beside `migrations` (timestamped
-     * files, loaded by scan) — on a case-insensitive disk they share a directory and each loader
-     * still finds only its own.
+     * The two fixture roots, which have different jobs: `tests/fixtures` (files reached by path)
+     * and `tests/Fixtures` (PSR-4 classes).
      */
     private const ALLOWED = [
         ['tests/fixtures', 'tests/Fixtures'],
-        ['tests/fixtures/app/Migrations', 'tests/fixtures/app/migrations'],
     ];
 
     /**

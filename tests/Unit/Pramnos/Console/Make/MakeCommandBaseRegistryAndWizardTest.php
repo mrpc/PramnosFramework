@@ -149,10 +149,10 @@ class MakeCommandBaseRegistryAndWizardTest extends TestCase
         }
 
         // Remove migration files created by wizard tests
-        foreach (glob(APP_PATH . DS . 'migrations' . DS . '*_reg_test_wiz*.php') ?: [] as $f) {
+        foreach (glob(APP_PATH . DS . 'Migrations' . DS . '*_reg_test_wiz*.php') ?: [] as $f) {
             @unlink($f);
         }
-        foreach (glob(APP_PATH . DS . 'migrations' . DS . '*_reg_wizard_fk*.php') ?: [] as $f) {
+        foreach (glob(APP_PATH . DS . 'Migrations' . DS . '*_reg_wizard_fk*.php') ?: [] as $f) {
             @unlink($f);
         }
 
@@ -571,7 +571,7 @@ class MakeCommandBaseRegistryAndWizardTest extends TestCase
             'runMigrationWizard() must return a summary containing the migration file path');
 
         // Assert — migration file exists
-        $files = glob(APP_PATH . DS . 'migrations' . DS . '*_reg_wizard_fk_entity.php');
+        $files = glob(APP_PATH . DS . 'Migrations' . DS . '*_reg_wizard_fk_entity.php');
         $this->assertNotEmpty($files,
             'runMigrationWizard() must create a migration file');
 
@@ -661,7 +661,7 @@ class MakeCommandBaseRegistryAndWizardTest extends TestCase
             'Summary must reference the migrate command');
 
         // Cleanup migration files
-        foreach (glob(APP_PATH . DS . 'migrations' . DS . '*_reg_test_wiz_scaffold.php') ?: [] as $f) {
+        foreach (glob(APP_PATH . DS . 'Migrations' . DS . '*_reg_test_wiz_scaffold.php') ?: [] as $f) {
             @unlink($f);
         }
     }
