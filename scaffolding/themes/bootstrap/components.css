@@ -530,6 +530,9 @@ a.pf-stat-tile:hover { border-color: var(--bs-primary, #0d6efd); }
 .pf-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .pf-dashboard-full, .pf-dashboard > [data-size="full"] { grid-column: 1 / -1; }
 .pf-dashboard-head { display: flex; align-items: center; gap: .5rem; }
+.pf-dashboard-head h3 { margin: 0; font-size: 1rem; }
+.pf-dashboard-head h3 a { color: inherit; text-decoration: none; }
+.pf-dashboard-head h3 a:hover { text-decoration: underline; }
 .pf-dashboard-tools { margin-left: auto; display: inline-flex; gap: .25rem; }
 .pf-dashboard-tools[hidden], .pf-dashboard-bar[hidden] { display: none; }
 .pf-dashboard-bar { margin-bottom: 1rem; }
