@@ -98,7 +98,7 @@ $_title    = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
             </summary>
             <ul>
                 <?php foreach ($_userItems as $_item): ?>
-                <li><a href="<?php echo $_e($_item->url); ?>"><?php echo $_e($_item->label); ?></a></li>
+                <li><a href="<?php echo $_e($_item->url); ?>"><?php echo $_icon($_item->icon); ?><?php echo $_e($_item->label); ?></a></li>
                 <?php endforeach; ?>
                 <li><a href="<?php echo $_e(sURL); ?>">&larr; Back to the site</a></li>
                 <li class="pf-account-menu-appearance">
@@ -156,7 +156,7 @@ $_title    = (string) (\Pramnos\Framework\Factory::getDocument()->title ?? '');
     <ul class="admin-nav-footer">
         <li><a href="<?php echo $_e(sURL); ?>">&larr; Back to the site</a></li>
         <?php foreach ($_userItems as $_item): ?>
-        <li><a href="<?php echo $_e($_item->url); ?>"><?php echo $_e($_item->label); ?></a></li>
+        <li><a href="<?php echo $_e($_item->url); ?>"><?php echo $_icon($_item->icon); ?><?php echo $_e($_item->label); ?></a></li>
         <?php endforeach; ?>
     </ul>
 </nav>

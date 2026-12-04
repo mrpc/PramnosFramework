@@ -786,7 +786,7 @@ p.error {
     background: var(--surface, #fff); border: 1px solid var(--border-color, #dee2e6);
     border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .1);
 }
-.pf-account-menu li a { display: block; padding: 8px 14px; color: var(--text-main, #212529); text-decoration: none; }
+.pf-account-menu li a { display: flex; align-items: center; gap: 8px; padding: 8px 14px; color: var(--text-main, #212529); text-decoration: none; }
 .pf-account-menu li a:hover { background: var(--bg-subtle, #f8f9fa); }
 .pf-account-menu-appearance {
     border-top: 1px solid var(--border-color, #dee2e6); margin-top: 4px; padding: 8px 14px 4px;

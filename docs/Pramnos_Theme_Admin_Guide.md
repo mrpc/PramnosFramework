@@ -168,6 +168,10 @@ represents them. Below the toolbar, both also show the current screen's `Documen
 its own row — a heading, not squeezed into the same line as the search box — when a controller
 has set one; a screen that has not shows no row rather than an empty one.
 
+The account dropdown's own items — `NavSection::User`, the same list drawn in the rail's pinned
+footer — carry `NavItem::$icon` too, read by the same `$_icon()` helper the rail uses; a user-menu
+item with no icon set still renders fine, just without one.
+
 The shortest correct theme — what to write by hand for bootstrap or plain-css, or to start from
 for a tailwind project wanting something different than the generated one — reuses the site's
 `head.php` and `footer.php`, which `init` generated for the project's UI system and its palette.
