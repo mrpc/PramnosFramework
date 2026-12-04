@@ -59,7 +59,17 @@ $_initials    = $_navUser !== null
 </header>
 <script>
 (function () {
-    document.querySelectorAll('[data-pf-theme]').forEach(function (btn) {
+    var buttons = document.querySelectorAll('[data-pf-theme]');
+    function markActive(choice) {
+        buttons.forEach(function (btn) {
+            // daisyUI's own "pressed" look, so a ghost button needs nothing else to read as selected.
+            btn.classList.toggle('btn-active', btn.getAttribute('data-pf-theme') === choice);
+        });
+    }
+    var stored = null;
+    try { stored = localStorage.getItem('pf-theme'); } catch (e) {}
+    markActive(stored || 'system');
+    buttons.forEach(function (btn) {
         btn.addEventListener('click', function () {
             var choice = btn.getAttribute('data-pf-theme');
             try {
@@ -71,6 +81,7 @@ $_initials    = $_navUser !== null
                     document.documentElement.setAttribute('data-theme', choice);
                 }
             } catch (e) { /* private mode: nothing persists across reloads */ }
+            markActive(choice);
         });
     });
 })();

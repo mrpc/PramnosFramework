@@ -154,7 +154,16 @@ $_initials = $_user !== null ? mb_strtoupper(mb_substr((string) ($_user->usernam
 </nav>
 <script>
 (function () {
-    document.querySelectorAll('[data-pf-theme]').forEach(function (btn) {
+    var buttons = document.querySelectorAll('[data-pf-theme]');
+    function markActive(choice) {
+        buttons.forEach(function (btn) {
+            btn.classList.toggle('is-active', btn.getAttribute('data-pf-theme') === choice);
+        });
+    }
+    var stored = null;
+    try { stored = localStorage.getItem('pf-theme'); } catch (e) {}
+    markActive(stored || 'system');
+    buttons.forEach(function (btn) {
         btn.addEventListener('click', function () {
             var choice = btn.getAttribute('data-pf-theme');
             try {
@@ -166,6 +175,7 @@ $_initials = $_user !== null ? mb_strtoupper(mb_substr((string) ($_user->usernam
                     document.documentElement.setAttribute('data-theme', choice);
                 }
             } catch (e) { /* private mode: nothing persists across reloads */ }
+            markActive(choice);
         });
     });
 })();

@@ -724,16 +724,29 @@ p.error {
 }
 .pf-nav-icon { width: 1em; height: 1em; flex-shrink: 0; opacity: .75; }
 
-/* The appearance toggle — a plain button group, no JS framework. The click handler
- * (in header.php) sets `data-theme` on <html> and persists the choice; the light/dark
- * palettes themselves come from `theme-tokens.css`, built from `app/themes/theme.css`
- * by `pramnos theme:build`, the same source the tailwind admin theme reads. */
-.pf-theme-switch { display: flex; gap: 2px; }
+/* The appearance toggle — one bordered group, not three loose buttons, so it reads as
+ * a single control with a selected state rather than a row of unrelated actions. The
+ * click handler (in header.php) sets `data-theme` on <html>, persists the choice, and
+ * moves `.is-active` to match; it runs once on load too, so the control already shows
+ * the stored choice on first paint instead of looking unset until a click. The
+ * light/dark palettes themselves come from `theme-tokens.css`, built from
+ * `app/themes/theme.css` by `pramnos theme:build` — same source the tailwind admin
+ * theme reads, including the generic `[data-theme="light"/"dark"]` aliases it emits
+ * alongside a project's own theme names. */
+.pf-theme-switch {
+    display: flex; border: 1px solid var(--border-color, #dee2e6); border-radius: 6px;
+    overflow: hidden;
+}
 .pf-theme-switch button {
-    font: inherit; font-size: .8em; padding: 4px 8px; border: 1px solid var(--border-color, #dee2e6);
+    font: inherit; font-size: .8em; padding: 5px 10px; border: none;
+    border-left: 1px solid var(--border-color, #dee2e6);
     background: var(--surface, #fff); color: var(--text-main, #212529); cursor: pointer;
 }
+.pf-theme-switch button:first-child { border-left: none; }
 .pf-theme-switch button:hover { background: var(--bg-subtle, #f8f9fa); }
+.pf-theme-switch button.is-active {
+    background: var(--primary-color, #0d6efd); color: var(--surface, #fff);
+}
 
 /* The account menu — a native <details>/<summary>, not a JS dropdown: the summary is
  * never a link (it is a toggle, not a screen), so there is no accessibility trade-off
@@ -741,22 +754,28 @@ p.error {
 .pf-account-menu { position: relative; }
 .pf-account-menu summary {
     display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer;
-    padding: 4px 8px; border-radius: 4px;
+    padding: 4px 10px 4px 4px; border-radius: 6px; border: 1px solid transparent;
 }
 .pf-account-menu summary::-webkit-details-marker { display: none; }
+.pf-account-menu summary::marker { display: none; content: ''; }
+.pf-account-menu summary:hover { background: var(--bg-subtle, #f8f9fa); }
+.pf-account-menu summary:focus-visible {
+    outline: none; border-color: var(--primary-color, #0d6efd);
+}
 .pf-account-menu[open] summary { background: var(--bg-subtle, #f8f9fa); }
 .pf-account-menu ul {
     position: absolute; right: 0; top: calc(100% + 4px); min-width: 180px; z-index: 20;
+    list-style: none; margin: 0; padding: 4px 0;
     background: var(--surface, #fff); border: 1px solid var(--border-color, #dee2e6);
-    border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); padding: 4px 0;
+    border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .1);
 }
 .pf-account-menu li a { display: block; padding: 8px 14px; color: var(--text-main, #212529); text-decoration: none; }
 .pf-account-menu li a:hover { background: var(--bg-subtle, #f8f9fa); }
 .pf-avatar {
     display: flex; align-items: center; justify-content: center;
-    width: 28px; height: 28px; border-radius: 50%;
-    background: var(--border-color, #dee2e6); color: var(--text-main, #212529);
-    font-size: .8em; font-weight: 600;
+    width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+    background: var(--primary-color, #0d6efd); color: #fff;
+    font-size: .75em; font-weight: 600;
 }
 .pf-account-name { font-size: .9em; }
 @media (max-width: 480px) { .pf-account-name { display: none; } }

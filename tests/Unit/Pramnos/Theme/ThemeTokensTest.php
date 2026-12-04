@@ -188,9 +188,63 @@ class ThemeTokensTest extends TestCase
         $css = ThemeTokens::toCss(ThemeTokens::parse(self::PALETTE));
 
         // Assert
-        $this->assertStringContainsString(':root,' . "\n" . '[data-theme="acme"] {', $css);
-        $this->assertStringContainsString('[data-theme="acme-dark"] {', $css);
+        $this->assertStringContainsString(':root,' . "\n" . '[data-theme="acme"]', $css);
+        $this->assertStringContainsString('[data-theme="acme-dark"]', $css);
         $this->assertStringNotContainsString(':root,' . "\n" . '[data-theme="acme-dark"]', $css);
+    }
+
+    /**
+     * A project's own theme names are never "light" or "dark" — daisyUI's theme
+     * generator exports whatever a designer typed into `name` — but a scaffolded
+     * theme's appearance toggle writes exactly those two values, or no attribute at
+     * all, without asking the project what its themes are called. Without a generic
+     * alias, clicking that toggle changed `data-theme` to a value nothing in the
+     * generated stylesheet selects, and the page did not visibly change.
+     */
+    public function testTheDefaultAndDarkThemesGetGenericAliases(): void
+    {
+        // Act
+        $css = ThemeTokens::toCss(ThemeTokens::parse(self::PALETTE));
+
+        // Assert
+        $this->assertStringContainsString(
+            ':root,' . "\n" . '[data-theme="acme"],' . "\n" . '[data-theme="light"] {',
+            $css
+        );
+        $this->assertStringContainsString(
+            '[data-theme="acme-dark"],' . "\n" . '[data-theme="dark"] {',
+            $css
+        );
+    }
+
+    /**
+     * No duplicate selector when a project's own theme already is named "light" or
+     * "dark" — the alias would otherwise repeat the exact selector the theme's own
+     * name just produced.
+     */
+    public function testNoAliasIsDuplicatedWhenAThemeIsAlreadyNamedLightOrDark(): void
+    {
+        // Arrange
+        $css = <<<'CSS'
+        @plugin "daisyui/theme" {
+            name: "light";
+            default: true;
+            --color-primary: oklch(54.6% 0.215 262.9);
+        }
+
+        @plugin "daisyui/theme" {
+            name: "dark";
+            prefersdark: true;
+            --color-primary: oklch(65% 0.19 262.9);
+        }
+        CSS;
+
+        // Act
+        $result = ThemeTokens::toCss(ThemeTokens::parse($css));
+
+        // Assert
+        $this->assertSame(1, substr_count($result, '[data-theme="light"]'));
+        $this->assertSame(1, substr_count($result, '[data-theme="dark"]'));
     }
 
     /**

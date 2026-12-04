@@ -224,11 +224,21 @@ final class ThemeTokens
     /**
      * The palette as plain CSS custom properties — what every non-npm build needs.
      *
-     * Three selectors per theme, and each one earns its place:
+     * Up to four selectors per theme, and each one earns its place:
      *
      *   - `[data-theme="<name>"]` — the theme when something asks for it by name;
      *   - `:root` as well, for the theme marked `default: true`, so a page that sets
      *     no attribute still has a palette;
+     *   - `[data-theme="light"]` / `[data-theme="dark"]` — generic aliases on the
+     *     `default` and `prefersdark` themes respectively, whatever a project actually
+     *     named them. A project's own names are its to choose — daisyUI's theme
+     *     generator exports whatever the designer typed into its `name` field — but an
+     *     appearance toggle a scaffolded theme ships has to write *some* attribute
+     *     value without asking the project what its themes are called. It writes
+     *     `light`/`dark`/absent (the OS default), so those two values need to resolve
+     *     to something for every project, not only one that happened to name a theme
+     *     literally "light" or "dark". Skipped when a theme's own name already is one
+     *     of those, to avoid emitting the same selector twice.
      *   - a `prefers-color-scheme: dark` block for the theme marked `prefersdark`,
      *     scoped to `:root:not([data-theme])` so an explicit choice still wins over
      *     the operating system's.
@@ -255,6 +265,12 @@ final class ThemeTokens
             $selectors = ['[data-theme="' . $theme['name'] . '"]'];
             if ($theme['default'] === true) {
                 array_unshift($selectors, ':root');
+                if ($theme['name'] !== 'light') {
+                    $selectors[] = '[data-theme="light"]';
+                }
+            }
+            if ($theme['prefersdark'] === true && $theme['name'] !== 'dark') {
+                $selectors[] = '[data-theme="dark"]';
             }
 
             $out .= "\n" . implode(",\n", $selectors) . " {\n"
