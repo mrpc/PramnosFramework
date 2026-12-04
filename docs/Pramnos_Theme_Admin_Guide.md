@@ -140,15 +140,27 @@ first. Write such an override in `@layer utilities` or outside any layer.
 
 `pramnos init` generates one for a Tailwind/daisyUI project (`--ui-system tailwind`):
 `app/themes/admin/`, a `drawer` navigation rail built from `NavSection::Admin`, a toolbar with
-the search box, the side panel button, the notification bell and a user menu read from
-`NavSection::User`, and a light/dark/system toggle — wired in by setting `admin.theme` to
-`'admin'` in the generated `app.php`.
+the search box, the side panel button, the notification bell and an account dropdown (initials
+avatar, the user menu read from `NavSection::User`, a light/dark/system toggle) — wired in by
+setting `admin.theme` to `'admin'` in the generated `app.php`.
 
-A plain-css project gets the same wiring with a plainer shell: `header.php` draws the nested
-`NavSection::Admin` sidebar itself, there is no separate `sidebar.php`, and the search box, side
-panel button and notification bell are the same framework components with no appearance toggle.
-Bootstrap still gets no `theme` key — the area uses the site theme, as it always has — until it
-has a sidebar/rail layout of its own to generate this from.
+The rail groups its top-level items under `NavItem::$group` headings, maps `NavItem::$icon` by
+name to a small built-in set of stroked SVG icons (a name with no entry draws none, never a
+broken image), and shows a section's children only while that section — or one of its children
+— is where the visitor is, rather than always expanded: a `<details open>` per section was tried
+first and rendered the active screen's own label twice, because a `<summary>` cannot be a link.
+Below the scrollable item list, a second block — "Back to the site" and the same
+`NavSection::User` items — sits pinned at the bottom, so leaving the area never needs scrolling
+back up to find the way out.
+
+A plain-css project gets the same wiring, the same grouping, icons and account dropdown, with a
+plainer shell: `header.php` draws the nested `NavSection::Admin` nav itself (no separate
+`sidebar.php`), the account menu is a native `<details>`/`<summary>` rather than a JavaScript
+dropdown, and the light/dark/system toggle writes the same `data-theme` attribute the tailwind
+theme does — reading `theme-tokens.css`, so a project that declares a dark palette in
+`app/themes/theme.css` gets a working toggle with no extra wiring. Bootstrap still gets no
+`theme` key — the area uses the site theme, as it always has — until it has a sidebar/rail
+layout of its own to generate this from.
 
 The shortest correct theme — what to write by hand for bootstrap or plain-css, or to start from
 for a tailwind project wanting something different than the generated one — reuses the site's
