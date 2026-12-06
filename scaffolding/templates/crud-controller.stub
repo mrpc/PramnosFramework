@@ -176,7 +176,16 @@ class {{ className }} extends \Pramnos\Application\Controller
             // Each one is labelled — `Html\Icon::link()` emits `title` and
             // `aria-label` — because an icon-only control with neither is a control
             // only its author can use.
-            $row[] = \Pramnos\Html\Icon::link($showUrl, 'view', 'View this record')
+            //
+            // Not $row[] — PHP's "next free integer key" is the highest key the
+            // array *ever* held, not its current max, so right after unsetting
+            // {{ pkFieldIndex }} above (the array's prior top), $row[] would land on
+            // {{ pkFieldIndex }} + 1, leaving {{ pkFieldIndex }} itself unset. A row with a gap
+            // in its numeric keys json_encodes as an object ({"0":..,"7":..}),
+            // not an array, and DataTables rejects it with "Requested unknown
+            // parameter '{{ pkFieldIndex }}' for row 0". The explicit index below is exactly
+            // the one the unset() just freed, keeping the keys contiguous.
+            $row[{{ pkFieldIndex }}] = \Pramnos\Html\Icon::link($showUrl, 'view', 'View this record')
                    . \Pramnos\Html\Icon::link(sURL . '{{ className }}/edit/' . $id, 'edit', 'Edit this record')
                    . \Pramnos\Html\Icon::link(
                        sURL . '{{ className }}/delete/' . $id,
