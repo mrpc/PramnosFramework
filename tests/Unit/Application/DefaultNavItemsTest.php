@@ -132,8 +132,8 @@ class DefaultNavItemsTest extends TestCase
 
         NavRegistry::reset();
 
-        // Act — messaging, queue and user groups enabled
-        $this->application->registerDefaultNavItems(['messaging', 'queue', 'usergroups']);
+        // Act — messaging, queue, user groups and authserver enabled
+        $this->application->registerDefaultNavItems(['messaging', 'queue', 'usergroups', 'authserver']);
         $with = array_keys($this->registered());
 
         // Assert
@@ -141,11 +141,15 @@ class DefaultNavItemsTest extends TestCase
         $this->assertNotContains('admin.massmessages', $without);
         $this->assertNotContains('admin.queue', $without, 'a queue screen without the queue feature');
         $this->assertNotContains('admin.groups', $without, 'a groups screen without the usergroups feature');
+        // Its table only exists under this feature (see the migration) — the link
+        // reaching it without authserver was exactly the bug that 500'd on click.
+        $this->assertNotContains('admin.organizations', $without, 'an organizations screen without authserver');
 
         $this->assertContains('admin.mailtemplates', $with, 'messaging brought no template screen');
         $this->assertContains('admin.massmessages', $with);
         $this->assertContains('admin.queue', $with);
         $this->assertContains('admin.groups', $with);
+        $this->assertContains('admin.organizations', $with, 'authserver brought no organizations screen');
     }
 
     /**
@@ -158,13 +162,14 @@ class DefaultNavItemsTest extends TestCase
     public function testEveryFeatureGatedItemAlsoCarriesItsTag(): void
     {
         // Act
-        $this->application->registerDefaultNavItems(['messaging', 'queue', 'usergroups']);
+        $this->application->registerDefaultNavItems(['messaging', 'queue', 'usergroups', 'authserver']);
 
         // Assert
         $this->assertSame('usergroups', $this->item('admin.groups')->feature);
         $this->assertSame('messaging', $this->item('admin.mailtemplates')->feature);
         $this->assertSame('messaging', $this->item('admin.massmessages')->feature);
         $this->assertSame('queue', $this->item('admin.queue')->feature);
+        $this->assertSame('authserver', $this->item('admin.organizations')->feature);
     }
 
     // ── The judgement calls ───────────────────────────────────────────────────

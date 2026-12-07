@@ -473,20 +473,22 @@ class NavRegistryTest extends TestCase
         $this->assertContains('user.logout',  NavRegistry::getIds());
 
         // Assert — always-on admin items registered
-        $this->assertContains('admin.dashboard',     NavRegistry::getIds());
-        $this->assertContains('admin.users',         NavRegistry::getIds());
-        $this->assertContains('admin.settings',      NavRegistry::getIds());
-        $this->assertContains('admin.logs',          NavRegistry::getIds());
-        $this->assertContains('admin.services',      NavRegistry::getIds());
-        $this->assertContains('admin.organizations', NavRegistry::getIds());
-        $this->assertContains('admin.emails',        NavRegistry::getIds());
+        $this->assertContains('admin.dashboard', NavRegistry::getIds());
+        $this->assertContains('admin.users',     NavRegistry::getIds());
+        $this->assertContains('admin.settings',  NavRegistry::getIds());
+        $this->assertContains('admin.logs',      NavRegistry::getIds());
+        $this->assertContains('admin.services',  NavRegistry::getIds());
+        $this->assertContains('admin.emails',    NavRegistry::getIds());
 
-        // Assert — feature-gated items NOT registered without features
-        $this->assertNotContains('admin.applications', NavRegistry::getIds());
-        $this->assertNotContains('admin.tokens',       NavRegistry::getIds());
-        $this->assertNotContains('admin.permissions',  NavRegistry::getIds());
-        $this->assertNotContains('admin.tokenactions', NavRegistry::getIds());
-        $this->assertNotContains('admin.queue',        NavRegistry::getIds());
+        // Assert — feature-gated items NOT registered without features. Organizations'
+        // own table only exists once the authserver migration has run (FW-647): a link
+        // to it with no features 500'd on click, on a table that was never created.
+        $this->assertNotContains('admin.organizations', NavRegistry::getIds());
+        $this->assertNotContains('admin.applications',  NavRegistry::getIds());
+        $this->assertNotContains('admin.tokens',        NavRegistry::getIds());
+        $this->assertNotContains('admin.permissions',   NavRegistry::getIds());
+        $this->assertNotContains('admin.tokenactions',  NavRegistry::getIds());
+        $this->assertNotContains('admin.queue',         NavRegistry::getIds());
     }
 
     /**

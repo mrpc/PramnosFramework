@@ -1635,11 +1635,6 @@ class Application extends Base
             NavSection::Admin, 5, requireAuth: true, minUserType: $floor,
             icon: 'users', group: 'People',
         ));
-        NavRegistry::register(new NavItem(
-            'admin.organizations', 'Organizations', $admin('Organizations'),
-            NavSection::Admin, 14, requireAuth: true, minUserType: $floor,
-            icon: 'building', group: 'People',
-        ));
 
         // ── System ───────────────────────────────────────────────────────────
         NavRegistry::register(new NavItem(
@@ -1693,6 +1688,13 @@ class Application extends Base
 
         // ── Access — authserver feature ───────────────────────────────────────
         if (in_array('authserver', $features, true)) {
+            // Its table only exists when this feature's migration has run — grouped
+            // under People, beside Users, because that is what it manages.
+            NavRegistry::register(new NavItem(
+                'admin.organizations', 'Organizations', $admin('Organizations'),
+                NavSection::Admin, 14, requireAuth: true, minUserType: $floor,
+                feature: 'authserver', icon: 'building', group: 'People',
+            ));
             NavRegistry::register(new NavItem(
                 'admin.applications', 'Applications', $admin('Applications'),
                 NavSection::Admin, 20, requireAuth: true, minUserType: $floor,
