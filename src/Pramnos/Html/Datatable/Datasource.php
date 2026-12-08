@@ -561,15 +561,25 @@ class Datasource extends Base
          * $groupBy is interpolated, at the same trust level as $join and
          * $whereStatement above it: a column list from the calling code, never
          * from a request.
+         *
+         * `COUNT(DISTINCT a, b)` — comma-separated, no parentheses — is a MySQL
+         * extension: standard SQL has no such form, and PostgreSQL rejects it as
+         * a call to a `count(a_type, b_type)` function that does not exist.
+         * PostgreSQL's equivalent is a row value: `COUNT(DISTINCT (a, b))`,
+         * counting distinct tuples the same way. Each dialect gets the syntax
+         * it understands instead of one guessed to work on both.
          */
         $countRows = static function ($builder) use (
-            $groupBy, $cache, $cachetime, $cachecategory
+            $database, $groupBy, $cache, $cachetime, $cachecategory
         ) {
             if ($groupBy === '') {
                 return $builder->count($cache, $cachetime, $cachecategory);
             }
+            $distinctExpr = str_contains($groupBy, ',') && $database->getDriverName() === 'pgsql'
+                ? '(' . $groupBy . ')'
+                : $groupBy;
             $counter = clone $builder;
-            $counter->select(['COUNT(DISTINCT ' . $groupBy . ') AS aggregate'])
+            $counter->select(['COUNT(DISTINCT ' . $distinctExpr . ') AS aggregate'])
                     ->clearOrderingAndPaging();
             $result = $counter->get($cache, $cachetime, $cachecategory);
 

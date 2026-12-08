@@ -1477,6 +1477,10 @@ that are not there. The counts are therefore taken before the grouping is applie
 `$groupBy`, `$join` and `$whereStatement` are interpolated: they are column lists and SQL
 fragments from the calling code, never from a request.
 
+More than one column groups on the combination, counted the same way on every supported
+database — `'a.`session_id`, a.`install_id`'` groups on the pair, and the count is of distinct
+pairs, not of either column alone or of the raw rows.
+
 ---
 
 ### A list that is not one table's rows — `ArraySource`
