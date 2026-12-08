@@ -136,9 +136,33 @@ class Scheduler
         // The application's file is loaded first, so that it can call
         // FrameworkSchedule::disable() for anything it wants to replace — a
         // decision it can only make before the framework registers.
+        //
+        // One broken task definition — most often a chained call eager-checked at
+        // definition time, like `runInBackground()` on a callable task — throws
+        // while this require is still running, which does not just drop that one
+        // task: every call `work`/`schedule:run` make here is unprotected, so the
+        // exception reaches their own loop uncaught and kills the whole process,
+        // over and over on every restart, for however long an orchestrator keeps
+        // trying — and not one of the application's other tasks runs meanwhile,
+        // including the framework's own below. Caught here instead of at each
+        // caller, once, so every entry point is covered the same way. What was
+        // registered before the broken line survives (`require` runs top to
+        // bottom and each Scheduler::command()/call()/job() call already landed
+        // in static::$tasks); what came after it in the file does not — a single
+        // file executed in order has no way to skip just the broken statement
+        // and resume past it.
         if ($hasAppFile) {
             static::$loaded = true;
-            require $file; // the file registers tasks via the static Scheduler API
+
+            try {
+                require $file; // the file registers tasks via the static Scheduler API
+            } catch (\Throwable $e) {
+                \Pramnos\Logs\Logger::logError(
+                    'Scheduler::loadDefinitions(): ' . $file . ' did not finish loading — '
+                        . $e->getMessage(),
+                    $e
+                );
+            }
         }
 
         // The framework's own periodic work, registered whether or not the

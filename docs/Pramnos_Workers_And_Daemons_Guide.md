@@ -305,6 +305,23 @@ And a failure is **logged, not only printed**. `work` runs under systemd or as a
 where nothing is attached to the output — a failure that exists only on a terminal nobody is
 watching is a failure nobody knows about.
 
+### A broken task *definition* does not stop the schedule from loading
+
+The guarantee above is about a task raising while it *runs* — this one is about `app/schedule.php`
+itself failing to load. Some checks on a task happen at definition time rather than when it runs —
+`runInBackground()` on anything but a `command` task throws immediately, not when the task is next
+due — and a `require` of a file that throws partway through stops there: every task the file would
+have registered after that line is never registered, this pass or any later one, until the file is
+fixed.
+
+What was already registered before the broken line still is, and the framework's own schedule
+(`FrameworkSchedule`) registers regardless, same as it always does whether an application file
+exists at all — a mistake in one definition does not cost the installation's unrelated, working
+tasks their place in the schedule, any more than one of them raising while running costs the
+others their turn above. The failure is logged the same way a task's own failure is, so it is
+visible without reading `work`'s own log — but nothing propagates out of loading the schedule
+itself; a bug in one task definition does not stop `work` from starting its loop at all.
+
 ### How a `command` task is run
 
 `Scheduler::command('spool:drain')` shells out, and the console it shells out to is the

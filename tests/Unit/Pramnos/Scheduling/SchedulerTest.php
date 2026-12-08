@@ -107,6 +107,49 @@ class SchedulerTest extends TestCase
             'only the framework tasks were registered');
     }
 
+    /**
+     * One broken task definition does not take down every task in the file, nor the
+     * framework's own tasks registered after it — only `work`/`schedule:run` crashing
+     * in a loop, with NOTHING scheduled running at all, is what this guards against.
+     *
+     * `require` runs the file top to bottom: a statement that throws (most commonly
+     * `runInBackground()` on a non-command task — a caller mistake checked eagerly,
+     * not lazily) stops everything after it in that same file, but not what already
+     * registered before it, and not the framework's own schedule registered
+     * unconditionally afterward.
+     */
+    public function testABrokenTaskDefinitionDoesNotTakeDownTheWholeFile(): void
+    {
+        // Arrange — one task before the broken line, one broken line, one task after
+        // it that the broken line's exception must prevent from ever registering.
+        $this->scheduleFile = sys_get_temp_dir() . '/pramnos_sched_' . bin2hex(random_bytes(4)) . '.php';
+        file_put_contents(
+            $this->scheduleFile,
+            "<?php\n"
+            . "\\Pramnos\\Scheduling\\Scheduler::command('cache:clear')->daily();\n"
+            . "\\Pramnos\\Scheduling\\Scheduler::call(fn() => null)->runInBackground();\n"
+            . "\\Pramnos\\Scheduling\\Scheduler::command('app:unreached-test-task')->daily();\n"
+        );
+
+        // Act — must not throw: the caller (work's main loop) has nothing wrapping this.
+        $result = Scheduler::loadDefinitions($this->scheduleFile);
+
+        // Assert
+        $this->assertTrue($result, 'the application file did exist and partially loaded');
+
+        $handlers = array_map(
+            static fn($task): string => $task->getSummary()['handler'],
+            Scheduler::all()
+        );
+        $this->assertContains('cache:clear', $handlers, 'registered before the broken line');
+        $this->assertNotContains('app:unreached-test-task', $handlers, 'never reached — require stopped at the throw');
+        $this->assertSame(
+            [],
+            array_diff(\Pramnos\Scheduling\FrameworkSchedule::commands(), $handlers),
+            "the framework's own tasks still registered after the broken file"
+        );
+    }
+
     // =========================================================================
     // Factory methods
     // =========================================================================
