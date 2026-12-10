@@ -387,3 +387,23 @@ not SQLSTATE 55006 immediately, so a wrong password still fails on the first try
 instead of two seconds later.
 
 Nothing to change in a project: the retry lives in `TestEnvironment::setupPostgres()`.
+
+## …or that nothing migrated, with no error at all
+
+A suite that fails on a table that should exist — created by a migration that ran cleanly
+against the development database — sometimes has no error from the bootstrap to go on, migrating
+or otherwise. The run against the test database just never reached it.
+
+`TestEnvironment::setup()` only builds the database and runs pending migrations when it acquires
+an exclusive, non-blocking lock on `var/phpunit-bootstrap.lock` first — by design, so that a
+parallel run's sibling processes do not all try to build and migrate the same database at once;
+whichever acquires it first does that work, and the rest correctly do neither. The same
+non-acquisition happens when a *previous* run's process left that lock held and never released
+it — killed by an OOM, a hung worker, anything that did not close its handle — and from inside
+`setup()` the two cases look identical.
+
+A line to `STDERR` now names which happened: "did not acquire the bootstrap lock". If nothing
+else is running the suite at the same time, check for a leftover process still holding it
+(`lsof var/phpunit-bootstrap.lock` inside the container) rather than clearing `var/migrations/
+*.verified` or the APCu fingerprint cache — neither of those caches was ever reached if this is
+why nothing ran.

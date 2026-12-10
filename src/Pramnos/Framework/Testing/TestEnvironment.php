@@ -124,13 +124,40 @@ class TestEnvironment
             try {
                 self::initializeDatabase($testSettingsPath, $schemaPath);
             } catch (\Exception $e) {
-                // If DB setup fails, we want to know, but maybe not kill the process 
+                // If DB setup fails, we want to know, but maybe not kill the process
                 // if it's a sub-process or if some tests don't need it.
                 // For now, we'll re-throw for the primary process to ensure visibility.
                 throw $e;
             }
 
             self::migrate($testSettingsPath);
+        } else {
+            /*
+             * Not acquiring the lock is the ordinary, silent case for a sibling process in
+             * a parallel run (PHPUnit's process isolation): the first one to start already
+             * created the database and ran migrate(), so this one proceeds with neither.
+             *
+             * But the same non-acquisition also happens when a *previous* run's process
+             * left `var/phpunit-bootstrap.lock` held and never exited — a run killed by an
+             * OOM, a hung worker, anything that did not close the handle. From here the
+             * two look identical: neither database setup nor migrate() runs, with nothing
+             * to say so. A suite against a database that was never created, or whose
+             * schema never advanced past whatever ran it last, then fails on specific
+             * tables with no mention of migrations anywhere — exactly what deleting
+             * `var/migrations/*.verified` and the APCu fingerprint cache cannot fix,
+             * because neither was ever reached.
+             *
+             * One line to STDERR costs nothing in the common case and saves the next
+             * person from re-discovering this by reading this method.
+             */
+            fwrite(
+                STDERR,
+                "\nTestEnvironment::setup(): did not acquire the bootstrap lock — "
+                . "skipping database setup and migrations. Normal for a sibling process in "
+                . "a parallel run; if this is the only test process running, a previous "
+                . "run's process may have left the lock held — check `ps aux` for a "
+                . "leftover phpunit/php process and `lsof var/phpunit-bootstrap.lock`.\n\n"
+            );
         }
     }
 

@@ -69,6 +69,54 @@ class TestEnvironmentTest extends TestCase
         TestEnvironment::$lockDir = null;
     }
 
+    /**
+     * Not acquiring the lock is the ordinary case for a sibling process in a parallel
+     * run, but it is indistinguishable from a previous run's process having left the
+     * lock held — and both skip database setup and migrations entirely. Silent either
+     * way was the actual production incident this guards against: a suite against a
+     * schema that never advanced, and nothing anywhere mentioning why.
+     *
+     * Captured via a stream filter on STDERR itself, rather than asserting on a return
+     * value, because the point of the fix is that something is now written where
+     * nothing was before.
+     */
+    public function test_setup_warns_to_stderr_when_lock_not_acquired(): void
+    {
+        // Arrange — hold the lock ourselves, standing in for another process.
+        $lockDir = $this->tempDir . '/var';
+        mkdir($lockDir, 0777, true);
+        TestEnvironment::$lockDir = $lockDir;
+        $holder = fopen($lockDir . '/phpunit-bootstrap.lock', 'c+');
+        flock($holder, LOCK_EX);
+
+        $settingsPath = $this->tempDir . '/testsettings.php';
+        file_put_contents($settingsPath, "<?php return ['database' => []];");
+
+        if (!defined('ROOT')) {
+            define('ROOT', $this->tempDir);
+        }
+
+        StderrCapture::$captured = '';
+        stream_filter_register('pf_test_stderr_capture', StderrCapture::class);
+        $filter = stream_filter_append(STDERR, 'pf_test_stderr_capture');
+
+        // Act
+        TestEnvironment::setup($settingsPath);
+
+        // Assert
+        stream_filter_remove($filter);
+        $this->assertStringContainsString(
+            'did not acquire the bootstrap lock',
+            StderrCapture::$captured,
+            'a skipped bootstrap must say so, not fail silently'
+        );
+
+        // Cleanup
+        flock($holder, LOCK_UN);
+        fclose($holder);
+        TestEnvironment::$lockDir = null;
+    }
+
     public function test_it_handles_database_initialization_logic()
     {
         $settingsPath = $this->tempDir . '/testsettings.php';
@@ -578,5 +626,27 @@ class TestEnvironmentTest extends TestCase
         } catch (\PDOException) {
             // Best-effort — see dropPgDatabase().
         }
+    }
+}
+
+/**
+ * Collects what is written to a stream instead of letting it reach the real descriptor —
+ * `STDERR` in this file's one test that asserts on it, since there is no PHPUnit API for
+ * "what did this write to file descriptor 2".
+ */
+class StderrCapture extends \php_user_filter
+{
+    public static string $captured = '';
+
+    public function filter($in, $out, &$consumed, bool $closing): int
+    {
+        while ($bucket = stream_bucket_make_writeable($in)) {
+            self::$captured .= $bucket->data;
+            $consumed += $bucket->datalen;
+            // Not stream_bucket_append($out, $bucket): swallowed, not forwarded —
+            // the test's own output must not carry this into the real stream.
+        }
+
+        return PSFS_PASS_ON;
     }
 }
