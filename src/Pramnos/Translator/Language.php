@@ -138,9 +138,16 @@ class Language extends Base
      * the file and merging it again: measured at ~10.6ms on a warm worker, the
      * most expensive single line in one application's admin bootstrap, which
      * calls this twice for the same language by an unrelated legacy quirk of
-     * its own. Does not change the behaviour {@see using()}'s own docblock
-     * warns against — loading a *different* language still merges onto
-     * whatever is already loaded, exactly as before.
+     * its own.
+     *
+     * **Switching language replaces the catalogue.** A load with `$setDefault`
+     * of a language other than the current one empties the strings first, so
+     * nothing of the previous language survives: loading Greek and then English
+     * in one process (an admin area in another language, a long-running worker,
+     * `Application::setLanguage()` after sign-in) shows English, not the Greek
+     * translations English's catalogue has no key for. A load with
+     * `$setDefault = false` (an addon's catalogue) and a load of the current
+     * language from another path still merge onto what is there.
      *
      * @param string $language  Language to load
      * @param string $path      Path to load from
@@ -152,6 +159,7 @@ class Language extends Base
         if ($language == '') {
             $language = $this->_lang;
         }
+        $previous = $this->_lang;
 
         if ($language === $this->_lang
             && $path === $this->_lastLoadedPath
@@ -229,6 +237,10 @@ class Language extends Base
                 // (a secondary catalogue, not a language switch) cannot be mistaken
                 // for one and skipped.
                 $this->_lastLoadedPath = $path;
+                if ($language !== $previous) {
+                    // A switch, not a top-up: the previous language's strings go.
+                    $this->_strings = [];
+                }
             }
             $this->addlang($lang);
             $this->addFrameworkCatalogue($language, (array) $lang);
@@ -516,11 +528,9 @@ class Language extends Base
      * ]);
      * ```
      *
-     * **The catalogue is restored, not reloaded.** `load()` *merges* — `addlang()` is an
-     * `array_merge` — so loading Greek and then loading English again leaves every Greek
-     * translation in place, and the next English mail goes out in Greek. Anything that
-     * switched languages by calling `load()` twice had that bug; this snapshots the strings
-     * and puts them back.
+     * **The catalogue is restored, not reloaded.** Loading the previous language again would
+     * drop every catalogue loaded under it with `$setDefault = false` (an addon's), so this
+     * snapshots the strings and puts them back.
      *
      * A language that is not installed is ignored rather than attempted: the name usually
      * comes from `users.language`, which is data, and `load()` builds a path from it.

@@ -183,10 +183,19 @@ it directly. See the [Notifications guide](Pramnos_Notifications_Guide.md).
 
 Two things it does that a hand-rolled switch does not:
 
-- **It restores the catalogue, not just the name.** `load()` *merges* — `addlang()` adds the
-  new strings over those already loaded — so switching by calling `load()` twice leaves the second language's
-  translations in place, and the next message in the first language comes out in the second.
-  Nothing raises; it is noticed by a recipient.
+- **It restores the catalogue, not just the name.** Switching back with `load()` would reload
+  the first language's file but drop every catalogue added to it since — an addon's, loaded
+  with `$setDefault = false`, or strings an application added with `addlang()` — so `using()`
+  snapshots the strings and puts them back.
+
+**Switching language with `load()` replaces the catalogue.** Loading a language other than the
+current one, with `$setDefault` (the default), empties the strings first: nothing of the
+previous language is left for a key the new catalogue lacks. That matters when one process
+serves more than one language — an admin area in another language than the site, a sign-in
+that moves to the account's language, a long-running worker. Loading with
+`$setDefault = false`, or the current language from another path, adds to what is loaded; an
+application that wants one language to fill the gaps of another does that through
+`onMissingString()`, not by loading both.
 - **It ignores a language that is not installed.** The name usually comes from
   `users.language`, which is data, and `load()` builds a path out of it.
 

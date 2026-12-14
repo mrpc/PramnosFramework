@@ -242,6 +242,75 @@ class LanguageTest extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * Loading a different language replaces the catalogue instead of merging onto it.
+     *
+     * An application whose English catalogue is nearly empty (its keys are the English text)
+     * showed Greek on its English admin area: the request before it had loaded Greek, and the
+     * English load only added its few keys over the Greek ones. The same happens after
+     * Application::setLanguage() in one request, and in any long-running worker.
+     */
+    public function testLoadingAnotherLanguageDropsThePreviousOnesStrings(): void
+    {
+        // Arrange — Greek translates two phrases; English translates neither
+        $tmpDir = sys_get_temp_dir() . '/pramnos_lang_test_' . bin2hex(random_bytes(4));
+        @mkdir($tmpDir . '/language', 0777, true);
+        file_put_contents($tmpDir . '/language/el.php', "<?php\n\$lang = ['Mail log' => 'Αρχείο αλληλογραφίας', 'Save' => 'Αποθήκευση'];\n");
+        file_put_contents($tmpDir . '/language/en.php', "<?php\n\$lang = ['LangShort' => 'en'];\n");
+
+        try {
+            $this->object->load('el', $tmpDir);
+            $greek = $this->object->_('Mail log');
+
+            // Act
+            $result = $this->object->load('en', $tmpDir);
+
+            // Assert
+            $this->assertSame('Αρχείο αλληλογραφίας', $greek, 'the Greek catalogue was loaded');
+            $this->assertTrue($result);
+            $this->assertSame('en', $this->object->currentlang());
+            $this->assertSame('Mail log', $this->object->_('Mail log'), 'no Greek left behind');
+            $this->assertArrayNotHasKey('Save', $this->object->getlang());
+        } finally {
+            @unlink($tmpDir . '/language/el.php');
+            @unlink($tmpDir . '/language/en.php');
+            @rmdir($tmpDir . '/language');
+            @rmdir($tmpDir);
+        }
+    }
+
+    /**
+     * A catalogue loaded without making its language the current one still merges.
+     *
+     * That is how an addon adds its own strings to the application's: replacing the catalogue
+     * there would wipe the application's translations.
+     */
+    public function testLoadWithoutSetDefaultStillMerges(): void
+    {
+        // Arrange — the application's Greek, and an addon's under another name
+        $tmpDir = sys_get_temp_dir() . '/pramnos_lang_test_' . bin2hex(random_bytes(4));
+        @mkdir($tmpDir . '/language', 0777, true);
+        file_put_contents($tmpDir . '/language/el.php', "<?php\n\$lang = ['Save' => 'Αποθήκευση'];\n");
+        file_put_contents($tmpDir . '/language/addon.php', "<?php\n\$lang = ['Widget' => 'Γραφικό'];\n");
+
+        try {
+            $this->object->load('el', $tmpDir);
+
+            // Act
+            $this->object->load('addon', $tmpDir, false);
+
+            // Assert
+            $this->assertSame('el', $this->object->currentlang(), 'the current language is unchanged');
+            $this->assertSame('Αποθήκευση', $this->object->_('Save'), 'the application\'s strings stay');
+            $this->assertSame('Γραφικό', $this->object->_('Widget'), 'the addon\'s are added');
+        } finally {
+            @unlink($tmpDir . '/language/el.php');
+            @unlink($tmpDir . '/language/addon.php');
+            @rmdir($tmpDir . '/language');
+            @rmdir($tmpDir);
+        }
+    }
+
+    /**
      * Language::getFlag() must return false when no flag PNG exists for the
      * current language.
      *
