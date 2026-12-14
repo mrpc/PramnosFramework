@@ -24,6 +24,7 @@ use Pramnos\Framework\Migrations\Licensing\CreateLicensingTables;
  */
 #[CoversClass(Licensing::class)]
 #[CoversClass(PermissionResolver::class)]
+#[CoversClass(\Pramnos\Auth\OAuth2\ScopePolicy::class)]
 class LicensingCeilingTest extends TestCase
 {
     use \Pramnos\Tests\Support\ReusesProbeDatabase;
@@ -87,6 +88,8 @@ class LicensingCeilingTest extends TestCase
             AuthServer\CreateAuthserverUserRolesTable::class,
             AuthServer\CreateOrganizationsTable::class,
             AuthServer\CreateAuthserverUserOrganizationsTable::class,
+            AuthServer\CreateApplicationsTable::class,
+            AuthServer\CreateAuthserverAuditLogTable::class,
             CreateLicensingTables::class,
         ]);
 
@@ -318,5 +321,129 @@ class LicensingCeilingTest extends TestCase
 
         // Assert
         $this->assertSame(['invoice:view', 'map:view'], $any);
+    }
+
+    /**
+     * Signing in to a licensed application takes a free seat on the first sign-in, keeps it on
+     * the next, and is refused once the seats are used up; a seat given back frees one. An
+     * application no licence names admits everybody, and so does a system-wide role holder.
+     */
+    #[DataProvider('databases')]
+    public function testSigningInTakesASeatUntilTheyAreUsedUp(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — one seat, two members, and an operator outside the organisation
+        $this->boot($type, $host, $port, $user);
+        $first  = $this->member();
+        $second = $this->insertId('users', ['username' => 'second', 'email' => 'second@example.com'], 'userid');
+        $this->db->queryBuilder()->table('authserver.user_organizations')->insert(['userid' => $second, 'organization_id' => self::ORG, 'is_active' => true]);
+        $operator = $this->insertId('users', ['username' => 'operator', 'email' => 'operator@example.com'], 'userid');
+        $this->role($operator, null, [['settings', 'edit', null]]);
+        $this->license(null, [], 1);
+        $licensing = new Licensing($this->db);
+
+        // Act
+        $firstIn     = $licensing->admit($first, self::APP);
+        $firstAgain  = $licensing->admit($first, self::APP);
+        $secondOut   = $licensing->admit($second, self::APP);
+        $operatorIn  = $licensing->admit($operator, self::APP);
+        $unlicensed  = $licensing->admit($second, self::OTHER_APP);
+        $licensing->releaseSeat(self::ORG, self::APP, $first, $operator);
+        $secondAfter = (new Licensing($this->db))->admit($second, self::APP);
+
+        // Assert
+        $this->assertNull($firstIn, 'the free seat was taken');
+        $this->assertNull($firstAgain, 'the seat holder comes back in');
+        $this->assertSame('seats_exhausted', $secondOut);
+        $this->assertNull($operatorIn, 'a system-wide role is never kept out');
+        $this->assertNull($unlicensed, 'an application no licence names is open');
+        $this->assertNull($secondAfter, 'the seat given back went to the next person');
+        $this->assertSame(1, $licensing->seatsTaken(self::ORG, self::APP));
+    }
+
+    /**
+     * An administrator cannot give more seats than the licences hold, and somebody in no
+     * licensed organisation is told there is no licence.
+     */
+    #[DataProvider('databases')]
+    public function testAssigningIsBoundedBySeatsAndAStrangerHasNoLicence(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $member   = $this->member();
+        $stranger = $this->insertId('users', ['username' => 'stranger', 'email' => 'stranger@example.com'], 'userid');
+        $this->license(null, [], 1);
+        $licensing = new Licensing($this->db);
+
+        // Act
+        $given    = $licensing->assignSeat(self::ORG, self::APP, $member, 1);
+        $again    = $licensing->assignSeat(self::ORG, self::APP, $member, 1);
+        $tooMany  = $licensing->assignSeat(self::ORG, self::APP, $stranger, 1);
+        $outside  = $licensing->admit($stranger, self::APP);
+
+        // Assert
+        $this->assertTrue($given);
+        $this->assertTrue($again, 'giving a seat twice is not an error');
+        $this->assertFalse($tooMany, 'more seats than the licence holds');
+        $this->assertSame('not_licensed', $outside);
+        $this->assertSame(1, $licensing->seatLimit(self::ORG, self::APP));
+    }
+
+    /**
+     * The OAuth scope policy refuses every scope to somebody the licence keeps out, and says why
+     * in the words the consent page shows; a seated person is not refused.
+     */
+    #[DataProvider('databases')]
+    public function testTheScopePolicyRefusesEverythingWithoutASeat(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — the licensed application as an OAuth client, one seat, taken
+        $this->boot($type, $host, $port, $user);
+        $member = $this->member();
+        $other  = $this->insertId('users', ['username' => 'other', 'email' => 'other@example.com'], 'userid');
+        $this->db->queryBuilder()->table('authserver.user_organizations')->insert(['userid' => $other, 'organization_id' => self::ORG, 'is_active' => true]);
+        $this->db->queryBuilder()->table('applications')->insert(['appid' => self::APP, 'name' => 'Licensed', 'apikey' => 'licensed-client']);
+        $this->license(null, [], 1);
+        $policy = new \Pramnos\Auth\OAuth2\ScopePolicy();
+
+        // Act
+        $seated  = $policy->refused($member, ['openid', 'profile'], 'licensed-client');
+        $refused = $policy->refused($other, ['openid', 'profile'], 'licensed-client');
+        $text    = $policy->refusalText($refused);
+
+        // Assert
+        $this->assertSame([], $seated);
+        $this->assertSame(['openid', 'profile'], $refused, 'every scope, not only openid');
+        $this->assertStringContainsString('used all of its seats', (string) $text);
+    }
+
+    /**
+     * The scope policy's other answers: somebody in no licensed organisation is told there is no
+     * licence; an unknown client and the anonymous account are not the licence's to judge; and a
+     * licence table that cannot be read refuses rather than letting everybody in.
+     */
+    #[DataProvider('databases')]
+    public function testTheScopePolicysOtherAnswers(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange
+        $this->boot($type, $host, $port, $user);
+        $stranger = $this->insertId('users', ['username' => 'stranger', 'email' => 'stranger@example.com'], 'userid');
+        $this->db->queryBuilder()->table('applications')->insert(['appid' => self::APP, 'name' => 'Licensed', 'apikey' => 'licensed-client']);
+        $this->license(null);
+        $policy = new \Pramnos\Auth\OAuth2\ScopePolicy();
+
+        // Act
+        $noLicence = $policy->refused($stranger, ['openid'], 'licensed-client');
+        $text      = $policy->refusalText($noLicence);
+        $unknown   = $policy->refused($stranger, ['openid'], 'no-such-client');
+        $anonymous = $policy->refused(1, ['openid'], 'licensed-client');
+        $this->probeChanged($type); // the next test rebuilds the table this one breaks
+        $this->db->schema()->dropTableIfExists('authserver.license_applications');
+        $broken = $policy->refused($stranger, ['openid'], 'licensed-client');
+
+        // Assert
+        $this->assertSame(['openid'], $noLicence);
+        $this->assertStringContainsString('no licence', (string) $text);
+        $this->assertSame([], $unknown, 'a client no application row names');
+        $this->assertSame([], $anonymous);
+        $this->assertSame(['openid'], $broken, 'an unreadable licence must not open the door');
     }
 }

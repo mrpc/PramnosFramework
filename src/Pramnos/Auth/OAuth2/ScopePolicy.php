@@ -30,6 +30,9 @@ namespace Pramnos\Auth\OAuth2;
  */
 class ScopePolicy
 {
+    /** Why the last {@see refused()} refused everything for the licence: `not_licensed`, `seats_exhausted`, or null */
+    protected ?string $licence = null;
+
     /**
      * The policy app.php names in `oauth.scope_policy`, or this one.
      */
@@ -65,6 +68,12 @@ class ScopePolicy
     public function refused(int $userId, array $scopes, ?string $clientId = null): array
     {
         $scopes = array_values(array_unique(array_filter($scopes, static fn ($scope): bool => is_string($scope) && $scope !== '')));
+        // With the licensing feature, somebody without a licence (or a seat) for the client's
+        // application may grant it nothing at all: every scope is refused, whatever its rule.
+        $this->licence = $clientId !== null && $scopes !== [] ? $this->licenceRefusal($userId, $clientId) : null;
+        if ($this->licence !== null) {
+            return $scopes;
+        }
         $rules  = $this->rules();
         if ($scopes === [] || ($rules === [] && static::class === self::class)) {
             return [];
@@ -97,6 +106,13 @@ class ScopePolicy
      */
     public function refusalText(array $refused): ?string
     {
+        if ($this->licence !== null) {
+            $text = $this->licence === 'seats_exhausted'
+                ? 'Your organisation has used all of its seats for this application. Ask its administrator for one.'
+                : 'Your organisation has no licence for this application.';
+
+            return function_exists('t') ? (string) t($text) : $text;
+        }
         $rules = $this->rules();
         $texts = [];
         foreach ($refused as $scope) {
@@ -133,6 +149,40 @@ class ScopePolicy
         }
 
         return true;
+    }
+
+    /**
+     * Why the licensing feature keeps this person out of the client's application, or null when
+     * it does not (or is not installed). See {@see \Pramnos\Auth\Licensing::admit()}: the first
+     * sign-in takes a free seat. Once the feature is known to be there, a failure to read the
+     * licences refuses: it must not open access.
+     */
+    protected function licenceRefusal(int $userId, string $clientId): ?string
+    {
+        if ($userId <= 1) {
+            return null;
+        }
+        try {
+            $db = \Pramnos\Framework\Factory::getDatabase();
+            if (!\Pramnos\Auth\Licensing::installed($db)) {
+                return null;
+            }
+        } catch (\Throwable) {
+            // No database to ask is no licensing to apply; sign-in fails on its own without one.
+            return null;
+        }
+        try {
+            $app = $db->queryBuilder()->table('#PREFIX#applications')->select(['appid'])->where('apikey', $clientId)->first();
+            if (!$app || $app->numRows < 1) {
+                return null;
+            }
+
+            return (new \Pramnos\Auth\Licensing($db))->admit($userId, (int) $app->fields['appid']);
+        } catch (\Throwable $e) {
+            \Pramnos\Logs\Logger::log('OAuth licence check refused user ' . $userId . ': ' . $e->getMessage(), 'oauth');
+
+            return 'not_licensed';
+        }
     }
 
     /**

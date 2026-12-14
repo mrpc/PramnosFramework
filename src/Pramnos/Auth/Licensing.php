@@ -115,18 +115,9 @@ final class Licensing
         }
 
         $items    = [];
-        $covered  = false;
+        $counting = $this->counting($organizationId, $appId);
         $needSeat = false;
-        foreach ($this->licensesOf($organizationId) as $license) {
-            [$counting, $readOnly] = $this->standing($license, $organizationId);
-            if ($counting === null) {
-                continue;
-            }
-            $entry = $this->entry((int) $counting['license_id'], $appId);
-            if ($entry === null) {
-                continue;
-            }
-            $covered = true;
+        foreach ($counting as [$entry, $readOnly]) {
             $needSeat = $needSeat || $entry['max_users'] !== null;
             if ($entry['permission_set_id'] === null) {
                 if ($readOnly) {
@@ -139,11 +130,144 @@ final class Licensing
             array_push($items, ...$this->items((int) $entry['permission_set_id'], $readOnly));
         }
 
-        if (!$covered || ($needSeat && !$this->holdsSeat($organizationId, $appId, $userId))) {
+        if ($counting === [] || ($needSeat && !$this->holdsSeat($organizationId, $appId, $userId))) {
             $items = [];
         }
 
         return $this->ceilings[$key] = $items;
+    }
+
+    /**
+     * Whether a person may sign in to an application at all: null when they may, the reason when
+     * not — checked when they consent and whenever a token is issued for them, a refresh included.
+     *
+     * An application no licence anywhere covers is not licensed and admits everybody, and so does
+     * anybody holding a system-wide role, the operators. Anybody else needs an organisation of
+     * theirs whose licence covers the application, and a seat there where seats are counted. The
+     * first sign-in takes a free seat; with none free the answer is that the seats are used up.
+     */
+    public function admit(int $userId, int $appId): ?string
+    {
+        if (!$this->licensed($appId) || $this->holdsSystemRole($userId)) {
+            return null;
+        }
+
+        $exhausted = false;
+        foreach ($this->organizationsOf($userId) as $organizationId) {
+            if (!$this->covers($organizationId, $appId)) {
+                continue;
+            }
+            $limit = $this->seatLimit($organizationId, $appId);
+            if ($limit === null || $this->holdsSeat($organizationId, $appId, $userId)) {
+                return null;
+            }
+            if ($this->assignSeat($organizationId, $appId, $userId, null)) {
+                return null;
+            }
+            $exhausted = true;
+        }
+
+        return $exhausted ? 'seats_exhausted' : 'not_licensed';
+    }
+
+    /**
+     * Give a person one of an application's seats in an organisation.
+     *
+     * @param int|null $by Who gives it; null when it is taken on the first sign-in
+     * @return bool false when every seat is taken (or the person already has one: true)
+     */
+    public function assignSeat(int $organizationId, int $appId, int $userId, ?int $by): bool
+    {
+        if ($this->holdsSeat($organizationId, $appId, $userId)) {
+            return true;
+        }
+        $limit = $this->seatLimit($organizationId, $appId);
+        if ($limit !== null && $this->seatsTaken($organizationId, $appId) >= $limit) {
+            return false;
+        }
+        $this->database->queryBuilder()->table(self::T_SEATS)->insert([
+            'organization_id' => $organizationId, 'app_id' => $appId, 'userid' => $userId, 'assigned_by' => $by,
+        ]);
+        unset($this->ceilings[$organizationId . ':' . $appId . ':' . $userId]);
+        AuditLog::record('license.seat_assigned', $by, $userId, ['organization_id' => $organizationId, 'app_id' => $appId], 'application', $appId);
+
+        return true;
+    }
+
+    /** Take a person's seat back. */
+    public function releaseSeat(int $organizationId, int $appId, int $userId, ?int $by): void
+    {
+        $this->database->queryBuilder()->table(self::T_SEATS)
+            ->where('organization_id', $organizationId)->where('app_id', $appId)->where('userid', $userId)->delete();
+        unset($this->ceilings[$organizationId . ':' . $appId . ':' . $userId]);
+        AuditLog::record('license.seat_released', $by, $userId, ['organization_id' => $organizationId, 'app_id' => $appId], 'application', $appId);
+    }
+
+    /** How many of an application's seats in an organisation are taken. */
+    public function seatsTaken(int $organizationId, int $appId): int
+    {
+        return $this->database->queryBuilder()->table(self::T_SEATS)
+            ->where('organization_id', $organizationId)->where('app_id', $appId)->count();
+    }
+
+    /**
+     * An application's seats in an organisation, over its counting licences: null for unlimited
+     * (one of them has no `max_users`), their sum otherwise.
+     */
+    public function seatLimit(int $organizationId, int $appId): ?int
+    {
+        $sum = 0;
+        foreach ($this->counting($organizationId, $appId) as [$entry]) {
+            if ($entry['max_users'] === null) {
+                return null;
+            }
+            $sum += $entry['max_users'];
+        }
+
+        return $sum;
+    }
+
+    /** Whether a counting licence of the organisation covers the application. */
+    public function covers(int $organizationId, int $appId): bool
+    {
+        return $this->counting($organizationId, $appId) !== [];
+    }
+
+    /**
+     * Whether any active licence, of anybody, names the application.
+     *
+     * Strict: on PostgreSQL a failed query answers false rather than throwing, and "no licence
+     * names it" would let everybody in. A read that fails throws, and the caller refuses.
+     */
+    private function licensed(int $appId): bool
+    {
+        return $this->database->queryBuilder()->table(self::T_APPS . ' as la')
+            ->join(self::T_LICENSES . ' as l', 'l.license_id', '=', 'la.license_id')
+            ->where('la.app_id', $appId)->where('l.is_active', true)->limit(1)->getAllOrFail() !== [];
+    }
+
+    /** Whether the person holds an active role that belongs to no organisation. */
+    private function holdsSystemRole(int $userId): bool
+    {
+        $column = Role::organizationColumn();
+
+        return $this->database->queryBuilder()->table(Role::assignmentTable() . ' as ur')
+            ->join('authserver.roles as r', 'r.roleid', '=', 'ur.roleid')
+            ->where('ur.userid', $userId)->where('ur.is_active', true)->where('r.is_active', true)
+            ->whereNull('r.' . $column)->exists();
+    }
+
+    /** @return list<int> The organisations the person is an active member of */
+    private function organizationsOf(int $userId): array
+    {
+        $ids    = [];
+        $result = $this->database->queryBuilder()->table(Role::membershipTable())
+            ->select([Role::organizationColumn()])->where('userid', $userId)->where('is_active', true)->get();
+        while ($result && $result->fetch()) {
+            $ids[] = (int) $result->fields[Role::organizationColumn()];
+        }
+
+        return $ids;
     }
 
     /** Whether a person holds one of an application's seats in an organisation. */
@@ -175,6 +299,29 @@ final class Licensing
         }
 
         return array_keys($apps);
+    }
+
+    /**
+     * The entries for an application of the organisation's licences that count now, each with
+     * whether it counts read-only.
+     *
+     * @return list<array{0: array{permission_set_id: int|null, max_users: int|null}, 1: bool}>
+     */
+    private function counting(int $organizationId, int $appId): array
+    {
+        $out = [];
+        foreach ($this->licensesOf($organizationId) as $license) {
+            [$counting, $readOnly] = $this->standing($license, $organizationId);
+            if ($counting === null) {
+                continue;
+            }
+            $entry = $this->entry((int) $counting['license_id'], $appId);
+            if ($entry !== null) {
+                $out[] = [$entry, $readOnly];
+            }
+        }
+
+        return $out;
     }
 
     /**

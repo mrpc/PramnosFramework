@@ -598,6 +598,31 @@ A wildcard grant is narrowed rather than dropped: a role's `invoice:*` under a s
 `invoice:view` and `invoice:create` resolves to those two. A grant with no `app_id`, asked about
 no application, is narrowed by every application the licence covers together.
 
+### Seats and signing in
+
+Where an application has `max_users`, a person needs a seat in it. Checked whenever a person
+consents to a client or a token is issued for them, a refresh included:
+
+- An application no active licence names is not licensed, and everybody may sign in to it.
+- Somebody holding a system-wide role, an operator, may always sign in.
+- Anybody else needs an organisation of theirs whose licence covers the application. Where seats
+  are counted, the **first sign-in takes a free seat**. With none free, every scope the client
+  asked for is refused, and the consent page says the organisation has used all its seats. With
+  no licence at all, it says there is none.
+
+```php
+$licensing = new \Pramnos\Auth\Licensing($database);
+$licensing->assignSeat($organizationId, $appId, $userId, $adminId); // false: no seat left
+$licensing->releaseSeat($organizationId, $appId, $userId, $adminId);
+$licensing->seatsTaken($organizationId, $appId);
+$licensing->seatLimit($organizationId, $appId);   // null: unlimited
+```
+
+Seats are counted per organisation and application, over the licences that count. Giving and
+taking back a seat are written to the audit log (`license.seat_assigned`,
+`license.seat_released`). If the licence tables cannot be read, sign-in is refused, not let
+through.
+
 ### Role templates
 
 With `licensing` on, `authserver.role_templates` lists a role's grants once, in
