@@ -129,6 +129,49 @@ class FrameworkScriptsTest extends TestCase
     }
 
     /**
+     * The companion, the voice's fillers, the visits counter and the push worker are each loaded
+     * by one feature only: an application with none of them on — sign-in, a queue, a cache — is
+     * healthy without their scripts, and one with the feature is told to publish them.
+     */
+    public function testTheCompanionVisitsAndPushScriptsBelongToTheirFeatures(): void
+    {
+        // Arrange — an empty web root, and an application with only server-side features
+        $root  = $this->root . '/www';
+        $plain = FrameworkScripts::featuresOf(['features' => ['auth', 'authserver', 'queue', 'messaging', 'devpanel', 'cache']], $this->root);
+
+        // Act
+        $missing = FrameworkScripts::missing($root, $plain);
+
+        // Assert — none of the feature-only scripts is asked of it
+        foreach (['pf-companion.js', 'pf-companion-play.js', 'pf-companion-debug.js', 'pf-voice-fillers.js', 'pf-hits.js', 'pf-push-worker.js'] as $name) {
+            $this->assertNotContains($name, $missing, $name . ' belongs to a feature that is off');
+        }
+        $this->assertContains('pf-companion.js', FrameworkScripts::missing($root, ['help']), 'the companion docks the assistant');
+        $this->assertContains('pf-voice-fillers.js', FrameworkScripts::missing($root, ['llm.voice']));
+        $this->assertContains('pf-hits.js', FrameworkScripts::missing($root, ['visits']));
+        $this->assertNotContains('push', $plain, 'no VAPID pair: no push');
+    }
+
+    /**
+     * `push` is not in app.php's features: an installation with a VAPID pair sends notifications,
+     * so that pair is what makes the push worker's script wanted.
+     */
+    public function testAVapidPairTurnsThePushWorkerOn(): void
+    {
+        // Arrange — a VAPID pair in the project's key directory
+        mkdir($this->root . '/' . \Pramnos\Push\Vapid::DIRECTORY, 0700, true);
+        file_put_contents($this->root . '/' . \Pramnos\Push\Vapid::DIRECTORY . '/' . \Pramnos\Push\Vapid::PRIVATE_FILE, 'private');
+        file_put_contents($this->root . '/' . \Pramnos\Push\Vapid::DIRECTORY . '/' . \Pramnos\Push\Vapid::PUBLIC_FILE, 'public');
+
+        // Act
+        $features = FrameworkScripts::featuresOf(['features' => ['auth']], $this->root);
+
+        // Assert
+        $this->assertSame(['auth', 'push'], $features);
+        $this->assertContains('pf-push-worker.js', FrameworkScripts::missing($this->root . '/www', $features));
+    }
+
+    /**
      * A copy older than the framework's — what a `composer update` leaves in the web root — is
      * named as outdated, with the same fix; a missing one is still named as missing.
      */

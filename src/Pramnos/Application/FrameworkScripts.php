@@ -58,20 +58,39 @@ final class FrameworkScripts
         // featuresOf() names `llm.voice`.
         'pf-speech-sanitizer.js'    => ['llm.voice'],
         'pf-voice.js'               => ['llm.voice'],
+        'pf-voice-fillers.js'       => ['llm.voice'],
+        // The floating companion docks the assistant's avatar, so it goes where pf-assist.js does.
+        'pf-companion.js'           => ['help', 'llm'],
+        'pf-companion-play.js'      => ['help', 'llm'],
+        'pf-companion-debug.js'     => ['help', 'llm'],
+        // Visits::tag() prints it, and only the visits feature has the tables it counts into.
+        'pf-hits.js'                => ['visits'],
+        // A service worker imports it to show notifications: featuresOf() names `push` where the
+        // installation has a VAPID pair.
+        'pf-push-worker.js'         => ['push'],
     ];
 
     /**
-     * An application's features as the scripts see them: its `features`, and `llm.voice` where
-     * `'llm' => ['voice' => true]` turns the chat pages' voice on.
+     * An application's features as the scripts see them: its `features`, `llm.voice` where
+     * `'llm' => ['voice' => true]` turns the chat pages' voice on, and `push` where the
+     * installation has a VAPID pair to send notifications with.
      *
      * @param array<string, mixed> $applicationInfo
+     * @param string|null $root The project's directory, where its VAPID pair is kept: ROOT if none
      * @return list<string>
      */
-    public static function featuresOf(array $applicationInfo): array
+    public static function featuresOf(array $applicationInfo, ?string $root = null): array
     {
         $features = array_values(array_map('strval', is_array($applicationInfo['features'] ?? null) ? $applicationInfo['features'] : []));
 
-        return !empty($applicationInfo['llm']['voice']) ? [...$features, 'llm.voice'] : $features;
+        if (!empty($applicationInfo['llm']['voice'])) {
+            $features[] = 'llm.voice';
+        }
+        if (\Pramnos\Push\Vapid::configured($root)) {
+            $features[] = 'push';
+        }
+
+        return $features;
     }
 
     /**
