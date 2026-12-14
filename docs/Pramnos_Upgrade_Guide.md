@@ -520,7 +520,7 @@ tracking `dev-main` sees it coming rather than after it happens:
   only PHP 8.5 for some time regardless of what `composer.json` claimed. From the release that
   raises the floor onward, a framework version is expected to track roughly which PHP versions
   PHP itself still supports, rather than drifting to whatever floor was set years earlier.
-  **An application that cannot move off PHP 8.1–8.3 yet stays on the last tagged release before
+  **An application that cannot move off PHP 8.2–8.3 yet stays on the last tagged release before
   the bump** — pin `"mrpc/pramnosframework"` to that version (not `dev-main`) in `composer.json`,
   which stops `composer update` from pulling in a requirement its runtime cannot satisfy.
 - **Three bundled addons will start emitting a runtime deprecation notice** (`Pramnos\Addon\System\Session`,
