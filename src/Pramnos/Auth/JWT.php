@@ -14,7 +14,7 @@ use Jose\Component\Signature\Serializer\CompactSerializer;
 use Jose\Component\Signature\Serializer\JWSSerializerManager;
 
 /**
- * JSON Web Token implementation, based on web-token/jwt-framework
+ * JSON Web Token implementation, based on web-token/jwt-library
  * But maintaining compatibility with the original API
  *
  * @category Authentication
@@ -340,7 +340,6 @@ class JWT
         
         // Create the JWS
         $jws = $jwsBuilder
-            ->create()
             ->withPayload($payloadString)
             ->addSignature($jwk, $header)
             ->build();
@@ -363,7 +362,7 @@ class JWT
         
         if ($isSymmetric) {
             // For HMAC algorithms, use JWKFactory to create from secret
-            return JWKFactory::createFromSecret($key);
+            return (new JWKFactory())->fromSecret($key);
         } else {
             // For asymmetric algorithms (RSA, ECDSA, EdDSA)
             if (is_resource($key) || (PHP_VERSION_ID >= 80000 && $key instanceof \OpenSSLAsymmetricKey)) {
@@ -377,7 +376,7 @@ class JWT
             }
             
             // Create JWK from PEM key
-            return JWKFactory::createFromKey($key);
+            return (new JWKFactory())->fromKey($key);
         }
     }
     

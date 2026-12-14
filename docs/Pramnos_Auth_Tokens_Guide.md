@@ -13,6 +13,12 @@ Part of the [authentication guide](Pramnos_Authentication_Guide.md).
 
 ## JWT Token Authentication
 
+`Pramnos\Auth\JWT` signs and verifies with `web-token/jwt-library` (4.x), which the framework
+requires. It offers `HS256`/`HS384`/`HS512`, `RS256`/`RS384`/`RS512`, `ES256`/`ES384`/`ES512`,
+`PS256`/`PS384`/`PS512` and `EdDSA`; `decode()` accepts only the algorithms you list in its
+third argument, so an algorithm you never name is never used to verify. An HMAC secret must be
+at least 32 bytes — `encode()` and `decode()` refuse a shorter one.
+
 ### Generating JWT Tokens
 
 ```php

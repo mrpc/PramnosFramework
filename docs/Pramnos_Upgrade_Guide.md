@@ -513,7 +513,8 @@ Nothing below has shipped — these are advance notice of a deprecation timeline
 tracking `dev-main` sees it coming rather than after it happens:
 
 - **The minimum PHP version will rise to 8.4** in the release after this one. `composer.json`
-  still says `>=8.1` today — nothing changes until that tag. The floor is moving because PHP 8.1
+  says `>=8.2` today (raised from 8.1 by the JWT library's own floor — see the table below); the
+  rise to 8.4 waits for that tag. The floor is moving because PHP 8.1
   and 8.2 no longer receive security patches at all (support ended November 2024 and December
   2025), and 8.3's own security window closes in November 2026; this framework's CI has tested
   only PHP 8.5 for some time regardless of what `composer.json` claimed. From the release that
@@ -540,6 +541,7 @@ tracking `dev-main` sees it coming rather than after it happens:
 
 | Area | Change | Action required |
 |---|---|---|
+| **JWT library and PHP floor** | The framework requires `web-token/jwt-library ^4.3.1` instead of `web-token/jwt-framework ^3.0` (3.x has two unpatched high advisories, and Composer's `block-insecure` refuses a full `composer update` while it is locked). The 4.x library needs PHP 8.2, so `composer.json` now says `php >=8.2`. Tokens signed before keep verifying, and `JWT::encode()` produces the same bytes for HS256/RS256. | **PHP 8.1 runtime:** stay on a tagged release. **Application `composer.json` that requires `web-token/jwt-framework` (or any `web-token/jwt-*` 3.x package) itself:** drop it or move to `web-token/jwt-library ^4.3.1`, then `composer update mrpc/pramnosframework web-token/* spomky-labs/* -W`. **Code that calls `Jose\` directly:** `JWKFactory::createFrom*()` statics are deprecated → `(new JWKFactory())->from*()`; remove `JWSBuilder->create()`. |
 | **JSON request bodies** | `Request::decodeBody()` decodes associatively, arrays all the way down. It was `(array) json_decode($raw)`, which cast only the top level, so every element of a nested list arrived as an `stdClass`. | Any handler that reads an element of a JSON body with `->` — a nested list especially — now receives an array. Convert the access, or normalise at the boundary. |
 | **`QueryException` messages** | `getMessage()` is a short sentence that names nothing; the driver's text and the SQL moved to `getDriverMessage()`, `getQuery()` and `getDetail()`. `Model::_save()` raises one instead of a plain `\Exception`. | If you log `$e->getMessage()`, log `$e->getDetail()`. If you *echo* it to a client, you were echoing your schema — that is the point of the change. |
 | **Controller resolution** | `Application::getController()` throws `ControllerNotFoundException` and no longer puts the request URI or the signed-in username in the message. | An `Api::exec()` override that matched `'Cannot find controller:'` on the message should catch the type. Read the context from `getContext()`. |

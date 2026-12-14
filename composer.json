@@ -14,20 +14,20 @@
         }
     ],
     "require": {
-        "php": ">=8.1",
+        "php": ">=8.2",
         "ext-mbstring": "*",
         "symfony/mailer": "^5.4",
         "symfony/console": "^5.4 || ^6.4",
         "symfony/routing": "5.4.*",
         "symfony/finder": "5.4.*",
         "symfony/dotenv": "5.4.*",
-        "web-token/jwt-framework": "^3.0",
         "league/oauth2-server": "^8.5",
         "nyholm/psr7": "^1.8",
         "psr/simple-cache": "^3.0",
         "psr/http-server-middleware": "^1.0",
         "chillerlan/php-qrcode": "^5.0",
-        "web-auth/webauthn-lib": "^5.3"
+        "web-auth/webauthn-lib": "^5.3",
+        "web-token/jwt-library": "^4.3.1"
     },
     "suggest": {
         "pusher/pusher-php-server": "^7.0 \u2014 required for PusherDriver (Broadcasting) to push events to Pusher or any Pusher-compatible server (Reverb)",
@@ -38,7 +38,7 @@
         "enshrined/svg-sanitize": "^1.1 \u2014 required for MediaObject::uploadFile() to accept SVG uploads. SVG is XML that can carry <script>/event-handler attributes, which run as same-origin JavaScript once the stored file is opened; this package strips those before anything reaches disk. A suggest rather than a require, because an application that never accepts SVG uploads should not carry an XML-parsing dependency it will never use, and because it is GPL-2.0-or-later \u2014 a different license than this framework's own MIT, which an application pulling it in should decide for itself. Without it, uploadFile() refuses every .svg with a clear error naming the missing package. Versions below 1.0 carry known security advisories \u2014 do not pin an older one."
     },
     "require-dev": {
-        "php": ">=8.1",
+        "php": ">=8.2",
         "phpunit/phpunit": "^10.0|^11.0",
         "symfony/dom-crawler": "^5.4",
         "symfony/css-selector": "^5.4",

@@ -28,7 +28,7 @@ class JWTTest extends TestCase
 {
     /**
      * Shared test secret — HS256 requires at least 256 bits (32 bytes) per the
-     * JWK spec enforced by web-token/jwt-framework.
+     * JWK spec enforced by web-token/jwt-library.
      */
     private const SECRET = 'test-secret-key-pramnos-2024-framework-unit-test';
 

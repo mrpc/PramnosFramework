@@ -1,13 +1,13 @@
 # Pramnos Framework v1.2
 
-[![PHP Tests](https://github.com/mrpc/PramnosFramework/actions/workflows/php-tests.yml/badge.svg)](https://github.com/mrpc/PramnosFramework/actions/workflows/php-tests.yml) [![CodeQL](https://github.com/mrpc/PramnosFramework/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/mrpc/PramnosFramework/security/code-scanning) [![Psalm](https://github.com/mrpc/PramnosFramework/actions/workflows/psalm.yml/badge.svg)](https://github.com/mrpc/PramnosFramework/actions/workflows/psalm.yml) [![Coverage](https://codecov.io/gh/mrpc/PramnosFramework/graph/badge.svg)](https://codecov.io/gh/mrpc/PramnosFramework) [![Documentation](https://img.shields.io/badge/docs-live-2496ED?logo=readthedocs&logoColor=white)](https://mrpc.github.io/PramnosFramework/) [![Latest Release](https://img.shields.io/github/v/release/mrpc/PramnosFramework?color=success)](https://github.com/mrpc/PramnosFramework/releases/latest) [![Packagist](https://img.shields.io/packagist/v/mrpc/pramnosframework?color=success)](https://packagist.org/packages/mrpc/pramnosframework) [![PHP](https://img.shields.io/badge/php-%E2%89%A58.1-777bb4?logo=php&logoColor=white)](https://www.php.net/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE.txt)
+[![PHP Tests](https://github.com/mrpc/PramnosFramework/actions/workflows/php-tests.yml/badge.svg)](https://github.com/mrpc/PramnosFramework/actions/workflows/php-tests.yml) [![CodeQL](https://github.com/mrpc/PramnosFramework/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/mrpc/PramnosFramework/security/code-scanning) [![Psalm](https://github.com/mrpc/PramnosFramework/actions/workflows/psalm.yml/badge.svg)](https://github.com/mrpc/PramnosFramework/actions/workflows/psalm.yml) [![Coverage](https://codecov.io/gh/mrpc/PramnosFramework/graph/badge.svg)](https://codecov.io/gh/mrpc/PramnosFramework) [![Documentation](https://img.shields.io/badge/docs-live-2496ED?logo=readthedocs&logoColor=white)](https://mrpc.github.io/PramnosFramework/) [![Latest Release](https://img.shields.io/github/v/release/mrpc/PramnosFramework?color=success)](https://github.com/mrpc/PramnosFramework/releases/latest) [![Packagist](https://img.shields.io/packagist/v/mrpc/pramnosframework?color=success)](https://packagist.org/packages/mrpc/pramnosframework) [![PHP](https://img.shields.io/badge/php-%E2%89%A58.2-777bb4?logo=php&logoColor=white)](https://www.php.net/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE.txt)
 
 Pramnos Framework is a comprehensive PHP MVC framework designed for building robust, scalable web applications. The **v1.2 release** brings major infrastructure improvements, a complete ORM layer, advanced API support, and enhanced developer experience.
 
 📖 **Full documentation:** **[mrpc.github.io/PramnosFramework](https://mrpc.github.io/PramnosFramework/)**
 
 > **Released:** July 2026  
-> **Minimum PHP Version:** 8.1  
+> **Minimum PHP Version:** 8.2  
 > **Database Support:** MySQL 8.0+, PostgreSQL 17+, TimescaleDB 2.26.4+
 >
 > The suite runs against MySQL 8.0, PostgreSQL 17 and TimescaleDB 2.26.4 — the
@@ -178,7 +178,7 @@ test (`DocsRetrievabilityTest`) enforces every guide is actually listed in — l
 ## Requirements
 
 - Docker and Docker Compose (Recommended for development)
-- PHP 8.1 or higher (if running natively). Development and CI run PHP 8.5. **Planned:** the
+- PHP 8.2 or higher (if running natively). Development and CI run PHP 8.5. **Planned:** the
   next release after the current one raises this floor to PHP 8.4 — see the
   [Upgrade Guide](docs/Pramnos_Upgrade_Guide.md#planned-not-yet-in-effect).
 - ext-mbstring
@@ -627,7 +627,7 @@ The framework includes a fully containerized development and testing environment
 
 ### Guidelines
 
-- Core framework code (`src/Pramnos/`) targets **PHP 8.1** (`composer.json`'s floor)
+- Core framework code (`src/Pramnos/`) targets **PHP 8.2** (`composer.json`'s floor)
   and is developed and tested on **PHP 8.5**. That floor is rising to **PHP 8.4** in the next
   release — see the [Upgrade Guide](docs/Pramnos_Upgrade_Guide.md#planned-not-yet-in-effect).
 - Tests (`tests/`) run on the same **PHP 8.5** and use modern PHP features freely.
