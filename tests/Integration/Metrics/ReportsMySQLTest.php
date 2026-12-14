@@ -455,9 +455,11 @@ class ReportsMySQLTest extends TestCase
             return ClientResponse::make('', 204);
         }]);
 
-        // Act
+        // Act — the run sends the period that closed last, so the stored file is named after
+        // whatever the run recorded, not after a date fixed when this test was written
         $ok          = $tester->execute([]);
-        $stored      = Storage::get('metrics-reports/' . $id . '/2026-10-01.csv');
+        $period      = (string) $this->db->queryBuilder()->table(Reports::TABLE)->where('reportid', $id)->first()->fields['sent_period'];
+        $stored      = Storage::get('metrics-reports/' . $id . '/' . $period . '.csv');
         $attachedOk  = $attachments;
         $this->db->queryBuilder()->table(Reports::TABLE)->where('reportid', $id)->update(['sent_period' => '']);
         Client::fake(['https://hooks.example/ok' => fn () => ClientResponse::make('', 503)]);
@@ -465,6 +467,7 @@ class ReportsMySQLTest extends TestCase
 
         // Assert
         $this->assertSame(0, $ok);
+        $this->assertSame(Window::of(Reports::MONTHLY, time())->previous()->key(), $period, 'the month that closed last');
         $this->assertCount(1, $attachedOk, 'the mail got the CSV attached');
         $this->assertSame('text/csv', $attachedOk[0][1]);
         $this->assertNotSame('', $attachedOk[0][2]);
@@ -474,7 +477,7 @@ class ReportsMySQLTest extends TestCase
         $this->assertStringContainsString('the webhook answered 503', $tester->getDisplay());
 
         // Cleanup: the storage write is a real file on the local disk.
-        Storage::delete('metrics-reports/' . $id . '/2026-10-01.csv');
+        Storage::delete('metrics-reports/' . $id . '/' . $period . '.csv');
         Client::resetFakes();
     }
 

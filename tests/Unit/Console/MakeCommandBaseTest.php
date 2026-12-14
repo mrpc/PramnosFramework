@@ -1469,26 +1469,31 @@ class MakeCommandBaseTest extends TestCase
         unlink($testFile);
     }
 
+    /**
+     * createMigration() writes the new migration into `app/Migrations/`, capital M.
+     *
+     * That is the directory MigrationLoader and `migrate` scan; a file written anywhere else is
+     * never discovered on a case-sensitive filesystem. The test creates no `migrations/`
+     * (lowercase) of its own: left beside `Migrations/` in the fixtures, it failed
+     * NoFixtureDirectoryDiffersOnlyByCaseTest.
+     */
     public function testCreateMigrationWritesFile(): void
     {
-        // Define directory to hold migrations
-        $migrationDir = APP_PATH . '/migrations';
-        if (!is_dir($migrationDir)) {
-            mkdir($migrationDir, 0777, true);
-        }
-
-        // Mock Settings migration path
+        // Arrange
+        $migrationDir = APP_PATH . DS . 'Migrations';
         \Pramnos\Application\Settings::clearSettings();
         \Pramnos\Application\Settings::loadSettings(ROOT . DS . 'tests' . DS . 'fixtures' . DS . 'app' . DS . 'settings.php');
 
+        // Act
         $result = $this->command->createMigration('create_products_table');
-        $this->assertNotEmpty($result);
-        
-        // Cleanup migration files generated during test
-        $files = glob($migrationDir . '/*_create_products_table.php');
+        $files  = glob($migrationDir . DS . '*_create_products_table.php') ?: [];
         foreach ($files as $file) {
             unlink($file);
         }
+
+        // Assert
+        $this->assertNotEmpty($result);
+        $this->assertCount(1, $files, 'written into app/Migrations/');
     }
 
     public function testCreateSeederWritesFile(): void
