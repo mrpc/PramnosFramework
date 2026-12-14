@@ -48,7 +48,7 @@ function fakeChartJs() {
  * @param {object} tokens  Custom properties getComputedStyle answers with
  * @param {object} opts    `chart` false for a page without Chart.js; `lang` for <html lang>
  */
-function page(config, tokens, { chart = true, lang = 'en' } = {}) {
+function page(config, tokens, { chart = true, lang = 'en', timers = null } = {}) {
     const { window, document } = createDom();
     document.documentElement.setAttribute('lang', lang);
     const el = (tag, attrs = {}, parent = null) => {
@@ -82,6 +82,10 @@ function page(config, tokens, { chart = true, lang = 'en' } = {}) {
 
     const charts = fakeChartJs();
     if (chart) { window.Chart = charts.Chart; }
+    if (timers) {
+        window.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+        window.clearInterval = (id) => { timers[id - 1] = null; };
+    }
     loadScript(SOURCE, window);
 
     return { window, figure, box, table, theme, observers, scheme, charts };
@@ -303,4 +307,53 @@ test('a figure inserted later is drawn as it arrives', () => {
     assert.equal(charts.drawn.length, 2, 'not drawn again');
     assert.equal(charts.drawn[1].canvas.parentNode, box);
     assert.equal(figure._pfChart, charts.drawn[0]);
+});
+
+/**
+ * Chart.js arriving after `pf-utils.js` is picked up by a short poll, without waiting for the
+ * page's `load` event, and the poll stops once it has drawn.
+ *
+ * `load` waits for every image and script on the page; the poll is what draws a chart the moment
+ * Chart.js is there. A poll that kept running after the draw would wake the page for nothing.
+ */
+test('a chart is drawn as soon as Chart.js arrives, before the load event', () => {
+    // Arrange — a figure on a page whose Chart.js has not arrived yet
+    const timers = [];
+    const { window, charts } = page(BARS, {}, { chart: false, timers });
+    const poll = timers[0];
+
+    // Act — one tick before Chart.js, then Chart.js arrives and the next tick runs
+    poll.fn();
+    const beforeChartJs = charts.drawn.length;
+    window.Chart = charts.Chart;
+    poll.fn();
+
+    // Assert
+    assert.equal(poll.ms, 20);
+    assert.equal(beforeChartJs, 0, 'nothing to draw with yet');
+    assert.equal(charts.drawn.length, 1, 'drawn on the tick after Chart.js arrived');
+    assert.equal(timers[0], null, 'and the poll stopped');
+});
+
+/**
+ * Nothing to wait for starts no timer: Chart.js already loaded, or a page with no figure at all.
+ *
+ * `pf-utils.js` runs on every page, and most have no chart; a poll there would wake the tab every
+ * 20 ms for three seconds on each page view, and other components' tests that count timers would
+ * see one they never started.
+ */
+test('no poll starts when Chart.js is already there or the page has no chart', () => {
+    // Arrange
+    const withChartJs = [];
+    const noFigure = [];
+    const { window: other } = createDom();
+    other.setInterval = (fn, ms) => { noFigure.push({ fn, ms }); return noFigure.length; };
+
+    // Act
+    page(BARS, {}, { timers: withChartJs });
+    loadScript(SOURCE, other);
+
+    // Assert
+    assert.equal(withChartJs.length, 0, 'Chart.js loaded: drawn at once, nothing to poll for');
+    assert.equal(noFigure.length, 0, 'no figure: nothing to draw');
 });

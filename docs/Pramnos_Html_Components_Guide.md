@@ -664,7 +664,10 @@ echo \Pramnos\Html\Chart::render('bar', ['Jan', 'Feb', 'Mar'], [
 **What the markup holds.** The figure carries the data as `<script type="application/json">`.
 A browser does not run that, so a CSP without `'unsafe-inline'` lets it through. `pf-utils.js`
 draws every `[data-pf-chart-figure]` once Chart.js is on the page; rendering enqueues the
-`chartjs` asset when the document has it registered.
+`chartjs` asset when the document has it registered. When Chart.js loads after `pf-utils.js`, a
+20 ms poll (for up to three seconds) draws the chart as soon as it is there, instead of waiting
+for the page's `load` event, which waits for every image and script; `load` remains the
+fallback. A page with no figure, or with Chart.js already loaded, starts no poll.
 
 **Colours.** They are read from the theme when the chart is drawn: daisyUI's `--color-*`,
 Bootstrap's `--bs-*`, or the plain theme's `--primary-color`. Axes and text take the theme's

@@ -2410,22 +2410,23 @@
         // waits for every image and script on the page, not just Chart.js — a short poll draws
         // the first chart as soon as `window.Chart` actually exists instead of whenever the
         // slowest unrelated asset finishes. `load` stays as the fallback for the rare case
-        // Chart.js is still not there once the poll gives up.
+        // Chart.js is still not there once the poll gives up. A page with no figure, or with
+        // Chart.js already loaded, has nothing to wait for and starts no timer.
         var pollForChartTimer = null;
-        (function pollForChart() {
+        if (typeof window.Chart === 'undefined' && figures().length) {
             var tries = 0;
-            pollForChartTimer = setInterval(function () {
+            pollForChartTimer = window.setInterval(function () {
                 tries++;
                 if (typeof window.Chart !== 'undefined') {
-                    clearInterval(pollForChartTimer);
+                    window.clearInterval(pollForChartTimer);
                     drawNew(document);
                 } else if (tries >= 150) {
-                    clearInterval(pollForChartTimer);
+                    window.clearInterval(pollForChartTimer);
                 }
             }, 20);
-        })();
+        }
         window.addEventListener('load', function () {
-            if (pollForChartTimer) { clearInterval(pollForChartTimer); }
+            if (pollForChartTimer) { window.clearInterval(pollForChartTimer); }
             drawNew(document);
         });
         if (window.MutationObserver) {
