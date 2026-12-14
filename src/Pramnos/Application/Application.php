@@ -877,8 +877,8 @@ class Application extends Base
         if ($this->initialized === true) {
             return;
         }
-        if (PHP_VERSION_ID < 80100) {
-            $this->showError("Pramnos Framework requires PHP 8.1.0 or greater. You are running PHP " . PHP_VERSION . ".");
+        if (PHP_VERSION_ID < 80200) {
+            $this->showError("Pramnos Framework requires PHP 8.2.0 or greater. You are running PHP " . PHP_VERSION . ".");
         }
         // Bootstrap is the classic invisible cost — connecting to the database,
         // booting service providers and starting the session all happen before

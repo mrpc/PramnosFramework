@@ -1055,7 +1055,7 @@ class CommandBaseTest extends TestCase
 
     /**
      * supportsMbStrSplit() returns true when mb_str_split() is available
-     * (PHP 7.4+; this project requires PHP 8.1).
+     * (PHP 7.4+; this project requires PHP 8.2).
      */
     public function testSupportsMbStrSplitReturnsTrueOnPhp81(): void
     {

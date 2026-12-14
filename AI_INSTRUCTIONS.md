@@ -1,7 +1,7 @@
 # AI Context & Instructions for Pramnos Framework
 
 ## Project Overview
-Pramnos Framework is a modern, independent PHP framework requiring **PHP 8.1+** (developed and tested on PHP 8.5). It is
+Pramnos Framework is a modern, independent PHP framework requiring **PHP 8.2+** (developed and tested on PHP 8.5). It is
 built natively without relying on external framework vendors (no Laravel, no Symfony
 dependencies). The framework supports its own MVC architecture, custom HTTP
 request/response routing, database abstractions (MySQL 8.0, PostgreSQL 14,
@@ -10,7 +10,7 @@ TimescaleDB), caching layers (Redis/Memcached/File), and a full migration system
 ## Core Directives
 1. **Never Assume Laravel/Symfony Paradigms.** Always inspect `src/Pramnos/*` logic
    before assuming DI rules, ORM behavior, or router conventions.
-2. **PHP 8.1+.** All production code in `src/Pramnos/*` must run on PHP 8.1+
+2. **PHP 8.2+.** All production code in `src/Pramnos/*` must run on PHP 8.2+
    (dev/CI uses PHP 8.5). Use typed properties, match expressions, named arguments,
    and native attributes freely.
 3. **Multi-Database Dialects.** The framework connects to MySQL and PostgreSQL/TimescaleDB
