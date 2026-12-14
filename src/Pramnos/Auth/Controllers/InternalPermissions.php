@@ -99,6 +99,6 @@ class InternalPermissions extends Controller
     /** The permission resolver (seam so tests can inject a double). */
     protected function resolver(): PermissionResolverInterface
     {
-        return new PermissionResolver(\Pramnos\Framework\Factory::getDatabase());
+        return PermissionResolver::make();
     }
 }

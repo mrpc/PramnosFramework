@@ -647,9 +647,12 @@ class Permissions extends \Pramnos\Framework\Base
         }
 
         try {
-            $resolver = new \Pramnos\Auth\PermissionResolver(
-                $this->db()
-            );
+            $resolver = \Pramnos\Auth\PermissionResolver::make($this->db());
+            // A replacement that does not resolve groups leaves them to the framework's own:
+            // a group holds no seat and sits in no organisation a ceiling could narrow.
+            if ($subjectType === 'group' && !method_exists($resolver, 'resolveForGroup')) {
+                $resolver = new \Pramnos\Auth\PermissionResolver($this->db());
+            }
             // A group is resolved as a group. `resolve()` takes a user id, so a group check
             // used to answer with the grants of the user whose id the group happened to have.
             // A user is resolved in the request's organisation when there is one: their

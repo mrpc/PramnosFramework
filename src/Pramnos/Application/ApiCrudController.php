@@ -485,9 +485,7 @@ class ApiCrudController extends Controller
      */
     protected function permissionResolver(): \Pramnos\Auth\PermissionResolverInterface
     {
-        return new \Pramnos\Auth\PermissionResolver(
-            \Pramnos\Database\Database::getInstance()
-        );
+        return \Pramnos\Auth\PermissionResolver::make(\Pramnos\Database\Database::getInstance());
     }
 
     /**

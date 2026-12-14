@@ -261,12 +261,14 @@ the same as `deny()`.
 "what do they have":
 
 ```php
-$resolver    = new \Pramnos\Auth\PermissionResolver($database);
+$resolver    = \Pramnos\Auth\PermissionResolver::make();
 $permissions = $resolver->resolve($userId, $appId);   // string[]
 ```
 
 Used by the router and by anything that needs the whole set at once rather than one check
-at a time. `PermissionResolverInterface` exists so an application can substitute its own.
+at a time. `make()` returns the resolver the application has configured (see
+[A permission resolver of your own](#a-permission-resolver-of-your-own)); `new
+PermissionResolver($database)` is always the framework's own, with nothing configured applied.
 
 ### How an allow and a deny are decided
 
@@ -835,7 +837,24 @@ merges every organisation's roles, which is the thing this exists to prevent.
 
 ### A permission resolver of your own
 
-`ApiCrudController::permissionResolver()` can return a resolver of the application's own, as
+Every check in the framework reads its grants through `PermissionResolver::make()`:
+`Permissions::isAllowed()`, the organisation administrator's ceiling, `ApiCrudController` and the
+permissions endpoint. To change what all of them see, set `authserver.permission_resolver` in
+app.php to a callable. It is given the framework's resolver and the database, and returns the
+resolver to use, usually a decorator that narrows the framework's grants:
+
+```php
+'authserver' => [
+    'permission_resolver' => fn (\Pramnos\Auth\PermissionResolver $base, \Pramnos\Database\Database $db)
+        => new \App\Auth\CeilingResolver($base),
+],
+```
+
+It must implement `OrganizationPermissionResolverInterface`. A group check uses the replacement's
+`resolveForGroup()` if it has one, otherwise the framework's own. One place is enough, so a
+narrowing cannot be bypassed by a check that builds its own resolver.
+
+For one controller only, `ApiCrudController::permissionResolver()` can return a resolver of the application's own, as
 `PermissionResolverInterface`. To answer in an organisation it must also implement
 `OrganizationPermissionResolverInterface::resolveForOrganization()`. Without it, every check
 in an organisation is refused and the error log says which class is missing it. It is a

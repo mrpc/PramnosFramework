@@ -306,7 +306,7 @@ class OrganizationAdmin
     private static function grants(int $userId, int $organizationId): array
     {
         try {
-            return (new PermissionResolver(\Pramnos\Framework\Factory::getDatabase()))
+            return PermissionResolver::make()
                 ->resolveForOrganization($userId, null, $organizationId)['permissions'];
         } catch (\Throwable) {
             return [];

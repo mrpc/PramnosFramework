@@ -50,6 +50,30 @@ class PermissionResolver implements OrganizationPermissionResolverInterface
         $this->database = $database;
     }
 
+    /**
+     * The resolver every permission check in the framework reads.
+     *
+     * This one, unless app.php's `authserver.permission_resolver` names a callable: it is given
+     * this resolver and the database and returns the resolver to use instead — usually a
+     * decorator that narrows this one's grants, such as a licence's ceiling. Every check goes
+     * through here, so a narrowing applies to the legacy `Permissions` checks, the organisation
+     * admin, the API controllers and the permissions endpoint alike, not only to some of them.
+     *
+     * ```php
+     * 'authserver' => [
+     *     'permission_resolver' => fn (PermissionResolver $base, Database $db) => new MyCeiling($base),
+     * ],
+     * ```
+     */
+    public static function make(?Database $database = null): OrganizationPermissionResolverInterface
+    {
+        $database ??= \Pramnos\Framework\Factory::getDatabase();
+        $base      = new self($database);
+        $hook      = \Pramnos\Application\Application::currentInstance()?->applicationInfo['authserver']['permission_resolver'] ?? null;
+
+        return is_callable($hook) ? $hook($base, $database) : $base;
+    }
+
     public function resolve(int $userId, ?int $appId): array
     {
         $rows = $this->fetchCandidateRows($userId);
