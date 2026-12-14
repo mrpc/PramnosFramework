@@ -7,7 +7,7 @@ namespace Pramnos\Auth;
 use Pramnos\Database\Database;
 
 /**
- * Roles made from a template, kept in line with it — the licensing feature's role templates.
+ * Roles made from a template, kept in line with it.
  *
  * A template (`authserver.role_templates`) lists grants once (`role_template_items`). A role made
  * from it is linked by `authserver.roles.template_id` and carries exactly those grants: editing

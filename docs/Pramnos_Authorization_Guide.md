@@ -419,6 +419,24 @@ $role->holders();                  // [userid => granted_at]
 `assignTo()` is idempotent — "add" pressed twice is not an error — and re-activates a
 previously revoked assignment rather than leaving it inactive.
 
+### From a template
+
+`authserver.role_templates` (feature `auth`) lists a role's grants once, in
+`role_template_items`, for one application (`app_id`) or any. A role made from a template is
+linked to it by `authserver.roles.template_id` and carries exactly its items:
+
+```php
+$templates = new \Pramnos\Auth\RoleTemplates($database);
+$roleId    = $templates->createRole($templateId, 'Clerk', $organizationId);
+// …the template's items change…
+$templates->sync($templateId);   // every linked role rewritten; returns how many
+$templates->unlink($roleId);     // keeps its grants, stops following the template
+```
+
+A linked role's `authserver.permissions` rows are the template's, so `sync()` replaces them.
+To give a role grants of its own, unlink it first. Each change sends `permissions_changed` for
+the role.
+
 ### What deactivating and revoking do
 
 Neither deletes. Revoking a role sets the assignment's `is_active = 0`; deactivating a
@@ -622,24 +640,6 @@ Seats are counted per organisation and application, over the licences that count
 taking back a seat are written to the audit log (`license.seat_assigned`,
 `license.seat_released`). If the licence tables cannot be read, sign-in is refused, not let
 through.
-
-### Role templates
-
-With `licensing` on, `authserver.role_templates` lists a role's grants once, in
-`role_template_items`, for one application (`app_id`) or any. A role made from a template is
-linked to it by `authserver.roles.template_id` and carries exactly its items:
-
-```php
-$templates = new \Pramnos\Auth\RoleTemplates($database);
-$roleId    = $templates->createRole($templateId, 'Clerk', $organizationId);
-// …the template's items change…
-$templates->sync($templateId);   // every linked role rewritten; returns how many
-$templates->unlink($roleId);     // keeps its grants, stops following the template
-```
-
-A linked role's `authserver.permissions` rows are the template's, so `sync()` replaces them.
-To give a role grants of its own, unlink it first. Each change sends `permissions_changed` for
-the role.
 
 `Pramnos\Auth\Licensing` does the narrowing inside `PermissionResolver`, so every check that goes
 through `PermissionResolver::make()` sees it: `Permissions::isAllowed()`, the organisation

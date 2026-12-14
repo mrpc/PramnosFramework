@@ -12,8 +12,7 @@ use Pramnos\Database\Database;
 use Pramnos\Framework\Factory;
 use Pramnos\Framework\Migrations\Auth\CreateUsersTable;
 use Pramnos\Framework\Migrations\AuthServer;
-use Pramnos\Framework\Migrations\Licensing\CreateLicensingTables;
-use Pramnos\Framework\Migrations\Licensing\CreateRoleTemplates;
+use Pramnos\Framework\Migrations\AuthServer\CreateRoleTemplates;
 
 /**
  * Role templates: a role made from one carries exactly its grants and follows it when it
@@ -78,7 +77,6 @@ class RoleTemplatesTest extends TestCase
             AuthServer\CreateAuthserverUserRolesTable::class,
             AuthServer\CreateOrganizationsTable::class,
             AuthServer\CreateAuthserverUserOrganizationsTable::class,
-            CreateLicensingTables::class,
             CreateRoleTemplates::class,
         ]);
 

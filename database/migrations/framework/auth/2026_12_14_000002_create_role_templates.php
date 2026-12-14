@@ -1,6 +1,6 @@
 <?php
 
-namespace Pramnos\Framework\Migrations\Licensing;
+namespace Pramnos\Framework\Migrations\AuthServer;
 
 use Pramnos\Database\Migration;
 
@@ -9,8 +9,11 @@ use Pramnos\Database\Migration;
  *
  * A role template is a role's grants written once: a role made from it carries exactly its items,
  * and `RoleTemplates::sync()` brings every such role back in line when the template changes. That
- * is the link `roles.template_id` keeps, so a licence's applications can ship ready roles that
- * stay right as the template is corrected.
+ * is the link `roles.template_id` keeps, so an application can ship ready roles that stay right
+ * as the template is corrected.
+ *
+ * Under the `auth` feature with the roles themselves: templates are part of roles and
+ * permissions, whether or not the optional licensing feature is on.
  *
  * An installation that ran the authserver feature's old migration has a `role_templates` of a
  * different shape (`role_templateid`, a text list of permission template ids) that no code ever
@@ -19,10 +22,10 @@ use Pramnos\Database\Migration;
  */
 class CreateRoleTemplates extends Migration
 {
-    public string  $feature      = 'licensing';
+    public string  $feature      = 'auth';
     public string  $scope        = 'framework';
-    public int     $priority     = 61;
-    public array   $dependencies = ['create_licensing_tables'];
+    public int     $priority     = 21;
+    public array   $dependencies = ['create_authserver_roles_table'];
     public $description  = 'Creates authserver.role_templates and role_template_items, and roles.template_id';
 
     public function up(): void
