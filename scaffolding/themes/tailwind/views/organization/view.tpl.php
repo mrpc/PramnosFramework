@@ -2,7 +2,7 @@
  * One organisation, for the person who manages it (Tailwind theme).
  *
  * Variables:
- *   $this->organization_id, $this->name
+ *   $this->organization_id, $this->organization_name
  *   $this->members     — userid, username, email, name, roles[roleid, role_name, counts]
  *   $this->roles       — the organisation's roles: roleid, role_name, grantable
  *   $this->invitations — invitation_id, email, role_id, state, created_at, expires_at
@@ -41,7 +41,7 @@ $this->activeNav = 'organization_view'; @endphp
 
         <div class="md:col-span-3 min-w-0">
             <p><a href="{!! sURL !!}organization">{{ t('Your organisations') }}</a></p>
-            <h2 class="text-lg font-semibold mb-4">{{ $this->name ?? '' }}</h2>
+            <h2 class="text-lg font-semibold mb-4">{{ $this->organization_name ?? '' }}</h2>
 
             <div class="card bg-base-100 border border-base-300 p-4 mb-4">
                 <h3 class="font-medium mt-6 mb-2">{{ t('Add somebody') }}</h3>

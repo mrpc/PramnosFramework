@@ -32,7 +32,7 @@ $trails = [
     'exportdata'     => [[t('Privacy'), $privacyUrl], [t('Export My Data'), '']],
     'deleteaccount'  => [[t('Privacy'), $privacyUrl], [t('Delete Account'), '']],
     'organization'      => [[t('Organisations'), '']],
-    'organization_view' => [[t('Organisations'), sURL . 'organization'], [(string) ($this->name ?? ''), '']],
+    'organization_view' => [[t('Organisations'), sURL . 'organization'], [(string) ($this->organization_name ?? ''), '']],
 ];
 
 $bc = new \Pramnos\Html\Breadcrumb();

@@ -401,7 +401,9 @@ class OrganizationAdminTest extends BaseTestCase
         // Assert
         $this->assertSame([self::ORG => 'Acme'], $list->organizations);
         $this->assertSame('view', $page->layout);
-        $this->assertSame('Acme', $page->name);
+        $this->assertSame('Acme', $page->organization_name);
+        // Not `name`: that is the real view's own property, so its template read the view's name
+        $this->assertObjectNotHasProperty('name', $page);
         $this->assertSame([
             'Added to the organisation.', 'No account has that address; an invitation was sent.',
             'Role given.', 'Role taken away.', 'Removed from the organisation.', 'Invitation withdrawn.',

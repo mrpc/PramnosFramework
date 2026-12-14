@@ -86,7 +86,9 @@ class Organization extends Controller
         \Pramnos\Framework\Factory::getDocument()->title = (string) $data['name'];
         $view = $this->getView('organization');
         foreach ($data as $key => $value) {
-            $view->$key = $value;
+            // `name` is the view's own property: a template's `$this->name` reads that, the
+            // view's name, and never this value. The JSON above keeps `name`.
+            $view->{$key === 'name' ? 'organization_name' : $key} = $value;
         }
 
         return $view->display('view');

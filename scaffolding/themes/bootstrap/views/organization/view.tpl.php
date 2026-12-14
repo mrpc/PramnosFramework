@@ -2,7 +2,7 @@
  * One organisation, for the person who manages it (Bootstrap theme).
  *
  * Variables:
- *   $this->organization_id, $this->name
+ *   $this->organization_id, $this->organization_name
  *   $this->members     — userid, username, email, name, roles[roleid, role_name, counts]
  *   $this->roles       — the organisation's roles: roleid, role_name, grantable
  *   $this->invitations — invitation_id, email, role_id, state, created_at, expires_at
@@ -41,7 +41,7 @@ $this->activeNav = 'organization_view'; @endphp
 
         <div class="col-lg-9 col-md-8">
             <p><a href="{!! sURL !!}organization">{{ t('Your organisations') }}</a></p>
-            <h2 class="mb-3">{{ $this->name ?? '' }}</h2>
+            <h2 class="mb-3">{{ $this->organization_name ?? '' }}</h2>
 
             <div class="card p-3 mb-3">
                 <h3 class="h6 mt-4">{{ t('Add somebody') }}</h3>

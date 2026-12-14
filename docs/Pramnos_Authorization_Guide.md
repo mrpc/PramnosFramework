@@ -584,6 +584,11 @@ The same addresses answer JSON for a script (`Accept: application/json` or `X-Re
 | `POST organization/giverole/{id}`, `takerole/{id}` | `userid`, `roleid` |
 | `POST organization/withdraw/{id}` | `invitation` |
 
+The page's template gets the same values, except that the organisation's name is
+`$this->organization_name`: `name` is the view's own property, so a template reading
+`$this->name` sees the view's name. An application that overrides `organization/view.tpl.php`
+reads `organization_name`.
+
 A write answers `{ok, message}`, a refusal `{ok: false, error}` with `401`, `403` or `422`. Writes
 are `POST` with the session's token — the form field or `X-CSRF-Token` — so they are for a
 signed-in browser, including a single-page application on the same site. `OrganizationAdmin` is
