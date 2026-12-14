@@ -18,7 +18,8 @@ use Pramnos\Database\Migration;
  * An installation that ran the authserver feature's old migration has a `role_templates` of a
  * different shape (`role_templateid`, a text list of permission template ids) that no code ever
  * read. Empty, it is replaced. With rows, this stops and says so rather than drop them: the
- * Upgrade Guide row says how to look at them first.
+ * Upgrade Guide row says how to look at them first. The other old template tables and their
+ * functions go as well where empty ({@see dropOldTemplateTables()}).
  */
 class CreateRoleTemplates extends Migration
 {
@@ -32,6 +33,8 @@ class CreateRoleTemplates extends Migration
     {
         $db     = $this->application->database;
         $schema = $db->schema();
+
+        $this->dropOldTemplateTables();
 
         if ($schema->hasTable('authserver.role_templates') && $schema->hasColumn('authserver.role_templates', 'role_templateid')) {
             $rows = $db->queryBuilder()->table('authserver.role_templates')->count();
@@ -84,6 +87,49 @@ class CreateRoleTemplates extends Migration
                 $table->integer('template_id')->nullable()
                     ->comment('authserver.role_templates.role_template_id it was made from; NULL = its own');
             });
+        }
+    }
+
+    /**
+     * Take away the rest of the 2020 template tables where nothing was ever put in them.
+     *
+     * `authserver.permission_templates` and `permission_inheritance`, and the PostgreSQL
+     * functions that read them, were created by the authserver feature and read by no framework
+     * code. An empty one is dropped; one with rows stays, with a warning in the log, and does not
+     * stop the migration: nothing depends on it either way. A function goes once the table it
+     * reads is gone.
+     *
+     * An exception to "do not add a migration that undoes another": the owner chose to have
+     * installations clean themselves rather than run a statement by hand, and the empty check
+     * makes it safe.
+     */
+    private function dropOldTemplateTables(): void
+    {
+        $db     = $this->application->database;
+        $schema = $db->schema();
+
+        foreach (['authserver.permission_templates', 'authserver.permission_inheritance'] as $table) {
+            if (!$schema->hasTable($table)) {
+                continue;
+            }
+            $rows = $db->queryBuilder()->table($table)->count();
+            if ($rows > 0) {
+                \Pramnos\Logs\Logger::warning($table . ' has ' . $rows . ' row(s) and was kept. No framework code reads it; see the "Old template tables" row of the Upgrade Guide.');
+                continue;
+            }
+            $schema->dropTableIfExists($table);
+        }
+
+        if (!$schema->getCapabilities()->isPostgreSQL()) {
+            return;
+        }
+        // DDL, which the query builder does not express.
+        if (!$schema->hasTable('authserver.permission_templates')) {
+            $db->query('DROP FUNCTION IF EXISTS authserver.apply_role_template(INTEGER, VARCHAR, INTEGER, INTEGER)');
+            $db->query('DROP FUNCTION IF EXISTS authserver.apply_permission_template(INTEGER, VARCHAR, INTEGER, INTEGER, INTEGER)');
+        }
+        if (!$schema->hasTable('authserver.permission_inheritance')) {
+            $db->query('DROP FUNCTION IF EXISTS authserver.check_permission_with_inheritance(VARCHAR, INTEGER, VARCHAR, VARCHAR, VARCHAR)');
         }
     }
 

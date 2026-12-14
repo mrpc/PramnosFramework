@@ -212,4 +212,48 @@ class RoleTemplatesTest extends TestCase
         $this->assertStringContainsString('1 row(s)', (string) $refused);
         $this->assertTrue($schema->hasColumn('authserver.role_templates', 'role_templateid'), 'the old rows are still there');
     }
+
+    /**
+     * The other old template tables go where empty and stay where not, without stopping the
+     * migration; on PostgreSQL the functions that read them go once their table is gone.
+     */
+    #[DataProvider('databases')]
+    public function testTheOtherOldTablesGoOnlyWhenEmpty(string $type, string $host, int $port, string $user): void
+    {
+        // Arrange — the two old tables, one empty and one with a row, and (PostgreSQL) a function
+        $this->boot($type, $host, $port, $user);
+        $this->probeChanged($type); // the next test rebuilds what this one changes
+        $schema = $this->db->schema();
+        foreach (['authserver.permission_templates', 'authserver.permission_inheritance'] as $table) {
+            $schema->dropTableIfExists($table);
+            $schema->createTable($table, function ($t) {
+                $t->increments('id');
+                $t->string('object_type', 50);
+            });
+        }
+        $this->db->queryBuilder()->table('authserver.permission_inheritance')->insert(['object_type' => 'zone']);
+        $postgres = $schema->getCapabilities()->isPostgreSQL();
+        if ($postgres) {
+            $this->db->query("CREATE OR REPLACE FUNCTION authserver.apply_role_template(INTEGER, VARCHAR, INTEGER, INTEGER) RETURNS INTEGER AS 'SELECT 1' LANGUAGE sql");
+            $this->db->query("CREATE OR REPLACE FUNCTION authserver.check_permission_with_inheritance(VARCHAR, INTEGER, VARCHAR, VARCHAR, VARCHAR) RETURNS BOOLEAN AS 'SELECT true' LANGUAGE sql");
+        }
+        $application = (new \ReflectionClass(\Pramnos\Application\Application::class))->newInstanceWithoutConstructor();
+        $application->database = $this->db;
+
+        // Act
+        (new CreateRoleTemplates($application))->up();
+
+        // Assert
+        $this->assertFalse($schema->hasTable('authserver.permission_templates'), 'the empty one was dropped');
+        $this->assertTrue($schema->hasTable('authserver.permission_inheritance'), 'the one with a row was kept');
+        if ($postgres) {
+            $left = $this->db->query("SELECT proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'authserver' AND proname IN ('apply_role_template', 'check_permission_with_inheritance')");
+            $names = [];
+            while ($left && $left->fetch()) {
+                $names[] = $left->fields['proname'];
+            }
+            $this->assertSame(['check_permission_with_inheritance'], $names, 'only the function whose table stayed is left');
+        }
+        $schema->dropTableIfExists('authserver.permission_inheritance');
+    }
 }
