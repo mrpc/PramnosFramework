@@ -217,7 +217,7 @@ class Init extends Command
         $this->setDescription('Initialize a new Pramnos project structure');
         $this->addOption('app-name',      null, InputOption::VALUE_OPTIONAL, 'Application name');
         $this->addOption('namespace',     null, InputOption::VALUE_OPTIONAL, 'PHP namespace');
-        $this->addOption('features',      null, InputOption::VALUE_OPTIONAL, 'Comma-separated feature list (auth,authserver,queue,messaging,devpanel,usergroups,help)');
+        $this->addOption('features',      null, InputOption::VALUE_OPTIONAL, 'Comma-separated feature list (auth,authserver,queue,messaging,devpanel,usergroups,licensing,help)');
         $this->addOption('ui-system',     null, InputOption::VALUE_OPTIONAL, 'UI system (plain-css, bootstrap, tailwind)');
         $this->addOption('docker',        null, InputOption::VALUE_OPTIONAL, 'Setup Docker environment (y/n)');
         $this->addOption('docker-port',   null, InputOption::VALUE_OPTIONAL, 'Local port for Docker mapping');
@@ -1097,6 +1097,19 @@ class Init extends Command
             ));
             if ($answer) {
                 $enabled[] = 'usergroups';
+            }
+        }
+
+        /*
+         * Licensing, off unless asked for, and only with `authserver`: a licence is a ceiling
+         * over what an organisation's roles grant in the applications the server serves.
+         */
+        if (in_array('authserver', $enabled, true)) {
+            $answer = $helper->ask($input, $output, new ConfirmationQuestion(
+                '  Enable Licensing           [licensing]? [y/N] ', false
+            ));
+            if ($answer) {
+                $enabled[] = 'licensing';
             }
         }
 

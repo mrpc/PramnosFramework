@@ -10,6 +10,7 @@ use_cases:
   - Working out why a member was refused in one organisation and allowed in another
   - Creating a role and giving it to somebody
   - Turning on user groups and putting accounts in them
+  - Limiting what an organisation's roles grant to the applications and permissions it has licensed
   - Giving the same permissions to every member of a group
 ---
 
@@ -546,6 +547,60 @@ role the group holds allows it.
 
 Erasing an account under GDPR removes its memberships. `userstogroups` is also listed as
 personal data, so the MCP database-inspection tool will not read it.
+
+## Licensing: what an organisation has bought
+
+The optional `licensing` feature narrows what an organisation's **own roles** grant to what its
+licence covers: effective = (RBAC ∩ ABAC) ∩ licence. Turn it on with `init` (asked after the
+OAuth server) or `php bin/pramnos project:reconfigure --enable-feature=licensing`, then `migrate`.
+With it off there are no tables and nothing changes.
+
+### What is narrowed and what is not
+
+| Grant comes from | Narrowed by |
+|---|---|
+| A role with `organization_id` set | That organisation's licence, **always**, whether or not the request names the organisation |
+| A system-wide role (`organization_id` NULL) | Nothing |
+| A grant made to the user directly | Nothing |
+| A deny, from anywhere | Nothing: a deny only takes away |
+
+So an application that leaves the organisation out of a permissions request still gets the
+narrowed answer, and the operators, who hold system-wide roles, are never caught by a customer's
+licence.
+
+### The tables
+
+- `authserver.permission_sets` and `permission_set_items`: a named list of `(object_type,
+  action)` pairs, `*` matching anything. A pair with `is_read` is kept in read-only mode.
+- `authserver.licenses`: an organisation's licence, with `starts_at`, `ends_at`, `grace_days`, an
+  optional `grace_license_id` and `expiry_mode` (`hard` or `read_only`).
+- `authserver.license_applications`: the applications (`applications.appid`, as
+  `permissions.app_id`) a licence covers. Each has its permission set (NULL for no ceiling),
+  `max_users` (NULL for unlimited) and `quotas`, a JSON object. The framework stores the quotas
+  and the application enforces them.
+- `authserver.license_seats`: who holds one of an application's seats in an organisation.
+
+### How the ceiling is worked out
+
+For an organisation and an application:
+
+1. **Which licences count.** A licence counts if it is active and has started, while it runs and
+   for `grace_days` after `ends_at`. During the grace days its `grace_license_id`, if it names
+   one, counts in its place. After them, a `read_only` licence counts with its set's `is_read`
+   pairs only, and a `hard` one does not count at all.
+2. **The ceiling.** It is the union of the counting licences' sets. A licence without a set
+   means no ceiling. No licence covering the application means the organisation's roles grant
+   nothing in it.
+3. **Seats.** Where the application has `max_users`, the licence counts only for a person
+   holding a seat there.
+
+A wildcard grant is narrowed rather than dropped: a role's `invoice:*` under a set of
+`invoice:view` and `invoice:create` resolves to those two. A grant with no `app_id`, asked about
+no application, is narrowed by every application the licence covers together.
+
+`Pramnos\Auth\Licensing` does the narrowing inside `PermissionResolver`, so every check that goes
+through `PermissionResolver::make()` sees it: `Permissions::isAllowed()`, the organisation
+administrator, the API controllers and the permissions endpoint.
 
 ## An organisation's own administrator
 

@@ -87,7 +87,7 @@ class PermissionResolver implements OrganizationPermissionResolverInterface
         return [
             'user_id'     => $userId,
             'app_id'      => $appId,
-            'permissions' => $this->resolveGrants($rows),
+            'permissions' => $this->resolveGrants($this->licensed($rows, $userId, $appId)),
         ];
     }
 
@@ -146,8 +146,48 @@ class PermissionResolver implements OrganizationPermissionResolverInterface
             'user_id'         => $userId,
             'app_id'          => $appId,
             'organization_id' => $organizationId,
-            'permissions'     => $this->resolveGrants($rows),
+            'permissions'     => $this->resolveGrants($this->licensed($rows, $userId, $appId)),
         ];
+    }
+
+    /**
+     * The rows narrowed to the licences of the organisations whose roles granted them, with the
+     * licensing feature on; unchanged without it. See {@see Licensing}: a system-wide role and a
+     * grant made to the user directly are never narrowed.
+     *
+     * @param list<array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    private function licensed(array $rows, int $userId, ?int $appId): array
+    {
+        if (!Licensing::installed($this->database)) {
+            return $rows;
+        }
+
+        $roleIds = [];
+        foreach ($rows as $row) {
+            if (($row['subject_type'] ?? '') === 'role') {
+                $roleIds[(int) $row['subject_id']] = true;
+            }
+        }
+        $orgColumn = Role::organizationColumn();
+        if ($roleIds === [] || !$this->database->schema()->hasColumn(self::T_ROLE_DEFS, $orgColumn)) {
+            return $rows;
+        }
+
+        $organizations = [];
+        foreach ($this->collect(
+            $this->database->queryBuilder()
+                ->table(self::T_ROLE_DEFS)
+                ->select(['roleid', $orgColumn])
+                ->whereIn('roleid', array_keys($roleIds))
+                ->whereNotNull($orgColumn)
+                ->get()
+        ) as $role) {
+            $organizations[(int) $role['roleid']] = (int) $role[$orgColumn];
+        }
+
+        return $organizations === [] ? $rows : (new Licensing($this->database))->narrow($rows, $organizations, $userId, $appId);
     }
 
     // ── Fetch ─────────────────────────────────────────────────────────────

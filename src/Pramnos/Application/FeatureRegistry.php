@@ -268,6 +268,13 @@ class FeatureRegistry
                 dirname(__DIR__, 3) . '/database/migrations/framework/usergroups',
             ],
         ]);
+        // Needs `auth`: a licence is a ceiling over the permissions an organisation's roles grant.
+        static::register('licensing', [
+            'description' => 'Licensing — what an organisation has bought, as a ceiling over its roles, with seats and expiry',
+            'migrations'  => [
+                dirname(__DIR__, 3) . '/database/migrations/framework/licensing',
+            ],
+        ]);
         static::register('authserver', [
             'description' => 'OAuth 2.0 Authorization Server',
             'provider'    => \Pramnos\Auth\AuthServerServiceProvider::class,
