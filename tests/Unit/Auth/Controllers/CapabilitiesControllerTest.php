@@ -80,6 +80,7 @@ class CapabilitiesControllerTest extends TestCase
     protected function tearDown(): void
     {
         $_POST = [];
+        unset($_GET['_option']);
         unset($_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REQUEST_METHOD']);
     }
 
@@ -168,6 +169,51 @@ class CapabilitiesControllerTest extends TestCase
 
         $this->assertSame(200, $r->getStatusCode());
         $this->assertSame(7, $this->controller->syncedAppId);
+    }
+
+    /**
+     * `/api/<version>/capabilities/sync` with no client id in the path syncs the caller.
+     *
+     * The route passes no argument, and the request's `_option` is then the action's own name,
+     * `sync`. Read as a client id, it refused every correct client with 403 — on the path the
+     * integration guide gives first.
+     */
+    public function testTheApiRouteWithoutAClientIdIgnoresTheActionNameInTheUrl(): void
+    {
+        // Arrange — what the API front controller leaves in _option for /1.0/capabilities/sync
+        $this->controller->creds     = ['client_id' => 'client-a', 'client_secret' => 's'];
+        $this->controller->authAppId = 7;
+        $this->controller->manifest  = ['resources' => []];
+        $_GET['_option'] = 'sync';
+
+        // Act
+        $r = $this->controller->sync();
+
+        // Assert
+        $this->assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+        $this->assertSame(7, $this->controller->syncedAppId);
+    }
+
+    /**
+     * The classic dispatcher passes its arguments array; the client id is then the URL's
+     * `_option` (`/Capabilities/sync/{client_id}`), and it is still checked against the caller.
+     */
+    public function testTheClassicDispatcherReadsTheClientIdFromTheUrl(): void
+    {
+        // Arrange
+        $this->controller->creds     = ['client_id' => 'client-a', 'client_secret' => 's'];
+        $this->controller->authAppId = 7;
+        $this->controller->manifest  = ['resources' => []];
+
+        // Act
+        $_GET['_option'] = 'client-b';
+        $other = $this->controller->sync([]);
+        $_GET['_option'] = 'client-a';
+        $own = $this->controller->sync([]);
+
+        // Assert
+        $this->assertSame(403, $other->getStatusCode(), 'another client\'s id in the URL is refused');
+        $this->assertSame(200, $own->getStatusCode(), 'its own id is accepted');
     }
 
     // ── real extractClientCredentials() seam ──────────────────────────────────

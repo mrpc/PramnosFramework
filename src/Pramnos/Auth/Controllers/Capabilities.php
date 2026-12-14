@@ -50,10 +50,18 @@ class Capabilities extends Controller
          * **array** to every action, so a `?string` declaration served the first
          * caller and made the second a `TypeError` — `/Capabilities/sync` could
          * not be called at all.
+         *
+         * Only the classic dispatcher's array means "read the id from the URL":
+         * there `_option` is the segment after the action. An API route without
+         * the parameter passes nothing, and its `_option` is the action's own
+         * name — `/1.0/capabilities/sync` would read `sync` as the client id and
+         * refuse every caller.
          */
-        if (!is_string($clientId) || $clientId === '') {
+        if (is_array($clientId)) {
             $fromUrl = \Pramnos\Http\Request::staticGetOption();
             $clientId = is_string($fromUrl) && $fromUrl !== '' ? $fromUrl : null;
+        } elseif (!is_string($clientId) || $clientId === '') {
+            $clientId = null;
         }
 
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
