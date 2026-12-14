@@ -598,6 +598,24 @@ A wildcard grant is narrowed rather than dropped: a role's `invoice:*` under a s
 `invoice:view` and `invoice:create` resolves to those two. A grant with no `app_id`, asked about
 no application, is narrowed by every application the licence covers together.
 
+### Role templates
+
+With `licensing` on, `authserver.role_templates` lists a role's grants once, in
+`role_template_items`, for one application (`app_id`) or any. A role made from a template is
+linked to it by `authserver.roles.template_id` and carries exactly its items:
+
+```php
+$templates = new \Pramnos\Auth\RoleTemplates($database);
+$roleId    = $templates->createRole($templateId, 'Clerk', $organizationId);
+// …the template's items change…
+$templates->sync($templateId);   // every linked role rewritten; returns how many
+$templates->unlink($roleId);     // keeps its grants, stops following the template
+```
+
+A linked role's `authserver.permissions` rows are the template's, so `sync()` replaces them.
+To give a role grants of its own, unlink it first. Each change sends `permissions_changed` for
+the role.
+
 `Pramnos\Auth\Licensing` does the narrowing inside `PermissionResolver`, so every check that goes
 through `PermissionResolver::make()` sees it: `Permissions::isAllowed()`, the organisation
 administrator, the API controllers and the permissions endpoint.

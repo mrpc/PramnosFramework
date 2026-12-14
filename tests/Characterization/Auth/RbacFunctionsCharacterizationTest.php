@@ -16,12 +16,10 @@ use Pramnos\Database\MigrationLoader;
  *
  * The existing FrameworkMigrationsPostgreSQLTest verifies that the functions
  * and triggers *exist* after up() and disappear after down(), plus the
- * set_permission_priority trigger behaviour and apply_permission_template smoke.
- * These tests cover the remaining four functions at the behavioural level:
+ * set_permission_priority trigger behaviour.
+ * These tests cover the remaining functions at the behavioural level:
  *
- *   - check_permission_with_inheritance()  — direct grant + inherited grant + read_only guard
  *   - get_user_effective_permissions()     — direct permissions + role-based permissions + deny wins
- *   - apply_role_template()                — creates role + applies every listed permission template
  *   - log_audit_event()                    — inserts a structured row in audit_log
  *
  * The check_user_org_membership() trigger is also exercised: it must raise an
@@ -126,127 +124,10 @@ class RbacFunctionsCharacterizationTest extends TestCase
         parent::tearDownAfterClass();
     }
 
-    // =========================================================================
-    // check_permission_with_inheritance()
-    // =========================================================================
 
-    /**
-     * Direct allow in effective_permissions → check_permission_with_inheritance() returns TRUE.
-     *
-     * The simplest path: subject has an explicit allow entry for the object+action,
-     * so the function returns true without traversing the inheritance graph.
-     */
-    public function testCheckPermissionDirectAllowReturnsTrue(): void
-    {
-        // Arrange — grant user 1 read access to report 42
-        $this->db->execute(
-            "INSERT INTO authserver.permissions
-             (subject_type, subject_id, object_type, object_id, action, grant_type, priority)
-             VALUES ('user', 1, 'report', '42', 'read', 'allow', 10)"
-        );
 
-        // Act
-        $r = $this->db->execute(
-            "SELECT authserver.check_permission_with_inheritance('user', 1, 'report', '42', 'read') AS granted"
-        );
 
-        // Assert — direct grant → true
-        $this->assertTrue((bool) $r->fields['granted'], 'Direct allow must return true');
-    }
 
-    /**
-     * A deny at the same priority as an allow → check_permission_with_inheritance() returns FALSE.
-     *
-     * The view gives a tie to the deny, so a deny and an allow entered at the same priority
-     * decide as a deny without any trigger adjusting the stored value.
-     */
-    public function testCheckPermissionDirectDenyReturnsFalse(): void
-    {
-        // Arrange — an allow and a deny, both at priority 5
-        $this->db->execute(
-            "INSERT INTO authserver.permissions
-             (subject_type, subject_id, object_type, object_id, action, grant_type, priority)
-             VALUES ('user', 2, 'report', '99', 'write', 'allow', 5)"
-        );
-        $this->db->execute(
-            "INSERT INTO authserver.permissions
-             (subject_type, subject_id, object_type, object_id, action, grant_type, priority)
-             VALUES ('user', 2, 'report', '99', 'write', 'deny', 5)"
-        );
-
-        // Act
-        $r = $this->db->execute(
-            "SELECT authserver.check_permission_with_inheritance('user', 2, 'report', '99', 'write') AS granted"
-        );
-
-        // Assert — deny dominates allow → false
-        $this->assertFalse((bool) $r->fields['granted'], 'A deny must win a tie with an allow');
-    }
-
-    /**
-     * Inherited grant: subject has no direct permission on child object but has allow
-     * on the parent object linked via permission_inheritance → returns TRUE.
-     *
-     * This verifies the inheritance-graph walk inside check_permission_with_inheritance().
-     */
-    public function testCheckPermissionInheritedGrantReturnsTrue(): void
-    {
-        // Arrange — allow on parent 'folder/root', child 'folder/sub' inherits from parent
-        $this->db->execute(
-            "INSERT INTO authserver.permissions
-             (subject_type, subject_id, object_type, object_id, action, grant_type, priority)
-             VALUES ('user', 3, 'folder', 'root', 'read', 'allow', 10)"
-        );
-        $this->db->execute(
-            "INSERT INTO authserver.permission_inheritance
-             (child_object_type, child_object_id, parent_object_type, parent_object_id, inheritance_type, is_active)
-             VALUES ('folder', 'sub', 'folder', 'root', 'full', TRUE)"
-        );
-
-        // Act — user 3 has no direct permission on 'folder/sub', should inherit from 'folder/root'
-        $r = $this->db->execute(
-            "SELECT authserver.check_permission_with_inheritance('user', 3, 'folder', 'sub', 'read') AS granted"
-        );
-
-        // Assert — inherited allow → true
-        $this->assertTrue((bool) $r->fields['granted'], 'Inherited grant via permission_inheritance must return true');
-    }
-
-    /**
-     * read_only inheritance: parent has 'read' allow, child inherits via read_only link.
-     * Requesting 'read' on the child → TRUE (propagated).
-     * Requesting 'write' on the child → FALSE (read_only inheritance blocks non-read actions).
-     *
-     * Verifies the CASE branch inside the inheritance walk:
-     *   WHEN parent.inheritance_type = 'read_only' AND p_action <> 'read' THEN 'read'
-     */
-    public function testCheckPermissionReadOnlyInheritanceBlocksWrite(): void
-    {
-        // Arrange — parent 'zone/parent' has allow on 'read'; child inherits read_only
-        $this->db->execute(
-            "INSERT INTO authserver.permissions
-             (subject_type, subject_id, object_type, object_id, action, grant_type, priority)
-             VALUES ('user', 4, 'zone', 'parent', 'read', 'allow', 10)"
-        );
-        $this->db->execute(
-            "INSERT INTO authserver.permission_inheritance
-             (child_object_type, child_object_id, parent_object_type, parent_object_id, inheritance_type, is_active)
-             VALUES ('zone', 'child', 'zone', 'parent', 'read_only', TRUE)"
-        );
-
-        // Act — read on child: should propagate (read_only allows read)
-        $rRead = $this->db->execute(
-            "SELECT authserver.check_permission_with_inheritance('user', 4, 'zone', 'child', 'read') AS granted"
-        );
-        // Act — write on child: should NOT propagate (read_only blocks write)
-        $rWrite = $this->db->execute(
-            "SELECT authserver.check_permission_with_inheritance('user', 4, 'zone', 'child', 'write') AS granted"
-        );
-
-        // Assert
-        $this->assertTrue((bool) $rRead->fields['granted'],  'read_only inheritance must allow read on child');
-        $this->assertFalse((bool) $rWrite->fields['granted'], 'read_only inheritance must block write on child');
-    }
 
     // =========================================================================
     // get_user_effective_permissions()
@@ -369,80 +250,7 @@ class RbacFunctionsCharacterizationTest extends TestCase
             'Direct deny must override role-based allow in get_user_effective_permissions()');
     }
 
-    // =========================================================================
-    // apply_role_template()
-    // =========================================================================
 
-    /**
-     * apply_role_template() must create a new role and apply every permission template
-     * listed in the role_template's permission_templateids JSON array.
-     *
-     * Verifies: new roleid is returned, role row exists, all template permissions
-     * are inserted into authserver.permissions for the new role.
-     */
-    public function testApplyRoleTemplateCreatesRoleAndPermissions(): void
-    {
-        // Arrange — two permission templates
-        $this->db->execute(
-            "INSERT INTO authserver.permission_templates
-             (template_name, template_type, object_type, object_id_pattern, action, grant_type, priority)
-             VALUES ('tpl_read_all', 'role_template', 'report', '*', 'read', 'allow', 5)"
-        );
-        $tplId1Result = $this->db->execute(
-            "SELECT templateid FROM authserver.permission_templates WHERE template_name = 'tpl_read_all'"
-        );
-        $tplId1Result->fetch();
-        $tplId1 = (int) $tplId1Result->fields['templateid'];
-
-        $this->db->execute(
-            "INSERT INTO authserver.permission_templates
-             (template_name, template_type, object_type, object_id_pattern, action, grant_type, priority)
-             VALUES ('tpl_write_reports', 'role_template', 'report', '*', 'write', 'allow', 5)"
-        );
-        $tplId2Result = $this->db->execute(
-            "SELECT templateid FROM authserver.permission_templates WHERE template_name = 'tpl_write_reports'"
-        );
-        $tplId2Result->fetch();
-        $tplId2 = (int) $tplId2Result->fields['templateid'];
-
-        // Create a role template referencing both permission templates
-        $this->db->execute(
-            "INSERT INTO authserver.role_templates
-             (template_name, description, permission_templateids, is_active)
-             VALUES ('reporter_role_tpl', 'Reporter role', '[{$tplId1},{$tplId2}]', TRUE)"
-        );
-        $rtplResult = $this->db->execute(
-            "SELECT role_templateid FROM authserver.role_templates WHERE template_name = 'reporter_role_tpl'"
-        );
-        $rtplResult->fetch();
-        $rtplId = (int) $rtplResult->fields['role_templateid'];
-
-        // Act — create a role from the template
-        $result = $this->db->execute(
-            "SELECT authserver.apply_role_template({$rtplId}, 'Reporter Role Instance', NULL, NULL) AS roleid"
-        );
-        $result->fetch();
-        $newRoleId = (int) $result->fields['roleid'];
-
-        // Assert — new roleid is a positive integer
-        $this->assertGreaterThan(0, $newRoleId, 'apply_role_template() must return the new roleid');
-
-        // Assert — the role row was inserted
-        $roleCheck = $this->db->execute(
-            "SELECT role_name FROM authserver.roles WHERE roleid = {$newRoleId}"
-        );
-        $roleCheck->fetch();
-        $this->assertSame('Reporter Role Instance', $roleCheck->fields['role_name']);
-
-        // Assert — both permission templates were applied (2 permission rows for the new role)
-        $permCount = $this->db->execute(
-            "SELECT COUNT(*) AS cnt FROM authserver.permissions
-             WHERE subject_type = 'role' AND subject_id = {$newRoleId}"
-        );
-        $permCount->fetch();
-        $this->assertSame(2, (int) $permCount->fields['cnt'],
-            'apply_role_template() must insert one permission row per template');
-    }
 
     // =========================================================================
     // log_audit_event()
@@ -669,9 +477,6 @@ class RbacFunctionsCharacterizationTest extends TestCase
             ['authserver', 'CreateAuthserverPermissionsTable'],
             ['authserver', 'CreateAuthserverUserRolesTable'],
             ['authserver', 'CreateAuthserverAuditLogTable'],
-            ['authserver', 'CreateAuthserverPermissionTemplatesTable'],
-            ['authserver', 'CreateAuthserverRoleTemplatesTable'],
-            ['authserver', 'CreateAuthserverPermissionInheritanceTable'],
             ['authserver', 'CreateAuthserverEffectivePermissionsView'],
             ['authserver', 'CreateAuthserverUserOrganizationsTable'],
             ['authserver', 'CreateAuthserverRbacFunctions'],

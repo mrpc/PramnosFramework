@@ -19,7 +19,7 @@ use Pramnos\Database\Migration;
  * On MySQL: named authserver_effective_permissions (schema-as-prefix convention
  * handled by quoteTable/SchemaBuilder).
  *
- * Used by check_permission_with_inheritance() (PostgreSQL) and application-level
+ * Used by get_user_effective_permissions() (PostgreSQL) and application-level
  * permission checks on all backends.
  *
  */
@@ -28,7 +28,7 @@ class CreateAuthserverEffectivePermissionsView extends Migration
     public string  $feature      = 'authserver';
     public string  $scope        = 'framework';
     public int     $priority     = 70;
-    public array   $dependencies = ['create_authserver_permission_inheritance_table'];
+    public array   $dependencies = ['create_authserver_audit_log_table'];
     public $description  = 'Creates the authserver.effective_permissions deny-takes-priority view';
 
     public function up(): void

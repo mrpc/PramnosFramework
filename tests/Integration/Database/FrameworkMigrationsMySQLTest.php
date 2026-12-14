@@ -1125,8 +1125,7 @@ class FrameworkMigrationsMySQLTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // AuthServer: RBAC tables (user_organizations, permission_templates, role_templates,
-    //             permission_inheritance, effective_permissions VIEW)
+    // AuthServer: RBAC tables (user_organizations, effective_permissions VIEW)
     // -------------------------------------------------------------------------
 
     /**
@@ -1276,135 +1275,8 @@ class FrameworkMigrationsMySQLTest extends TestCase
         }
     }
 
-    /**
-     * CreateAuthserverPermissionTemplatesTable must create authserver_permission_templates
-     * with the expected columns for reusable permission blueprints.
-     */
-    public function testAuthserverPermissionTemplatesUpCreatesTable(): void
-    {
-        // Arrange — depends on audit_log which depends on permissions → roles
-        $this->loadMigration('authserver', 'CreateAuthserverRolesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverPermissionsTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverUserRolesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverAuditLogTable')->up();
 
-        $m = $this->loadMigration('authserver', 'CreateAuthserverPermissionTemplatesTable');
 
-        // Act
-        $m->up();
-
-        // Assert — table created
-        $this->assertTrue(
-            $this->tableExists('authserver_permission_templates'),
-            'authserver_permission_templates must exist after up()'
-        );
-
-        // Assert — blueprint-specific columns
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'templateid'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'template_name'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'template_type'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'object_type'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'object_id_pattern'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'action'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'grant_type'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'priority'));
-        $this->assertTrue($this->columnExists('authserver_permission_templates', 'is_active'));
-
-        // Assert — template_name index for fast lookup
-        $this->assertTrue($this->indexExists('authserver_permission_templates', 'idx_authserver_pt_name'));
-
-        // Assert — rollback
-        $m->down();
-        $this->assertFalse($this->tableExists('authserver_permission_templates'));
-    }
-
-    /**
-     * CreateAuthserverRoleTemplatesTable must create authserver_role_templates
-     * with a JSON-compatible permission_templateids TEXT column.
-     *
-     * role_templates bundle permission templates so a complete access profile
-     * can be applied in a single call. The permission_templateids column stores
-     * a JSON array of integer IDs (TEXT type for cross-DB compatibility).
-     */
-    public function testAuthserverRoleTemplatesUpCreatesTable(): void
-    {
-        // Arrange — depends on permission_templates
-        $this->loadMigration('authserver', 'CreateAuthserverRolesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverPermissionsTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverUserRolesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverAuditLogTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverPermissionTemplatesTable')->up();
-
-        $m = $this->loadMigration('authserver', 'CreateAuthserverRoleTemplatesTable');
-
-        // Act
-        $m->up();
-
-        // Assert — table created
-        $this->assertTrue(
-            $this->tableExists('authserver_role_templates'),
-            'authserver_role_templates must exist after up()'
-        );
-
-        // Assert — key columns
-        $this->assertTrue($this->columnExists('authserver_role_templates', 'role_templateid'));
-        $this->assertTrue($this->columnExists('authserver_role_templates', 'template_name'));
-        $this->assertTrue($this->columnExists('authserver_role_templates', 'permission_templateids'));
-        $this->assertTrue($this->columnExists('authserver_role_templates', 'is_system_template'));
-
-        // permission_templateids is TEXT (cross-DB JSON array)
-        $this->assertColumnType('authserver_role_templates', 'permission_templateids', 'text');
-        $this->assertColumnNullable('authserver_role_templates', 'permission_templateids', true);
-
-        // Assert — rollback
-        $m->down();
-        $this->assertFalse($this->tableExists('authserver_role_templates'));
-    }
-
-    /**
-     * CreateAuthserverPermissionInheritanceTable must create authserver_permission_inheritance
-     * with child/parent object columns and indexes for fast hierarchy traversal.
-     *
-     * This table defines hierarchical relationships between resource objects so
-     * that permissions cascade from parent to child (zone → location pattern).
-     */
-    public function testAuthserverPermissionInheritanceUpCreatesTable(): void
-    {
-        // Arrange — depends on role_templates
-        $this->loadMigration('authserver', 'CreateAuthserverRolesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverPermissionsTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverUserRolesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverAuditLogTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverPermissionTemplatesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverRoleTemplatesTable')->up();
-
-        $m = $this->loadMigration('authserver', 'CreateAuthserverPermissionInheritanceTable');
-
-        // Act
-        $m->up();
-
-        // Assert — table created
-        $this->assertTrue(
-            $this->tableExists('authserver_permission_inheritance'),
-            'authserver_permission_inheritance must exist after up()'
-        );
-
-        // Assert — hierarchy columns
-        $this->assertTrue($this->columnExists('authserver_permission_inheritance', 'inheritanceid'));
-        $this->assertTrue($this->columnExists('authserver_permission_inheritance', 'child_object_type'));
-        $this->assertTrue($this->columnExists('authserver_permission_inheritance', 'child_object_id'));
-        $this->assertTrue($this->columnExists('authserver_permission_inheritance', 'parent_object_type'));
-        $this->assertTrue($this->columnExists('authserver_permission_inheritance', 'parent_object_id'));
-        $this->assertTrue($this->columnExists('authserver_permission_inheritance', 'inheritance_type'));
-
-        // Assert — traversal indexes
-        $this->assertTrue($this->indexExists('authserver_permission_inheritance', 'idx_authserver_pi_child'));
-        $this->assertTrue($this->indexExists('authserver_permission_inheritance', 'idx_authserver_pi_parent'));
-
-        // Assert — rollback
-        $m->down();
-        $this->assertFalse($this->tableExists('authserver_permission_inheritance'));
-    }
 
     /**
      * UnifyAuthserverDenyRule: on MySQL the view gives a priority tie to the deny.
@@ -1418,8 +1290,7 @@ class FrameworkMigrationsMySQLTest extends TestCase
         // Arrange — the view's dependencies, the view, and the migration under test
         foreach ([
             'CreateAuthserverRolesTable', 'CreateAuthserverPermissionsTable', 'CreateAuthserverUserRolesTable',
-            'CreateAuthserverAuditLogTable', 'CreateAuthserverPermissionTemplatesTable',
-            'CreateAuthserverRoleTemplatesTable', 'CreateAuthserverPermissionInheritanceTable',
+            'CreateAuthserverAuditLogTable',
             'CreateAuthserverEffectivePermissionsView',
         ] as $class) {
             $this->loadMigration('authserver', $class)->up();
@@ -1464,9 +1335,6 @@ class FrameworkMigrationsMySQLTest extends TestCase
         $this->loadMigration('authserver', 'CreateAuthserverPermissionsTable')->up();
         $this->loadMigration('authserver', 'CreateAuthserverUserRolesTable')->up();
         $this->loadMigration('authserver', 'CreateAuthserverAuditLogTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverPermissionTemplatesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverRoleTemplatesTable')->up();
-        $this->loadMigration('authserver', 'CreateAuthserverPermissionInheritanceTable')->up();
 
         $m = $this->loadMigration('authserver', 'CreateAuthserverEffectivePermissionsView');
 
