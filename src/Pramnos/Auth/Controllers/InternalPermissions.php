@@ -13,7 +13,7 @@ use Pramnos\Http\Response;
  * Internal permissions endpoint (feature 6, live fetch).
  *
  * A resource server fetches a user's effective permissions for its own audience
- * via `GET /api/internal/permissions?user_id=…[&organization_id=…]`, authenticating with its own
+ * via `GET /api/<version>/permissions?user_id=…[&organization_id=…]`, authenticating with its own
  * Client Credentials. The authenticated client determines the audience (app_id);
  * an explicit `client_id` query parameter, when present, must match. The result
  * is the PermissionResolver's flat list of effective grants (with ABAC
@@ -36,7 +36,7 @@ class InternalPermissions extends Controller
     }
 
     /**
-     * GET /api/internal/permissions?user_id={id}[&client_id={id}][&organization_id={id}]
+     * GET /api/<version>/permissions?user_id={id}[&client_id={id}][&organization_id={id}]
      */
     public function index(): mixed
     {

@@ -441,16 +441,20 @@ class InitCommandUnitTest extends TestCase
         $this->assertStringContainsString("\$r->get('/me/tokens'", $routes);
         $this->assertStringContainsString("\$r->delete('/me/tokens/{tokenid}'", $routes);
         $this->assertStringContainsString("\$r->get('/session/info'", $routes);
-        // The internal endpoints at the paths the integration guide publishes, outside the version prefix.
-        $this->assertStringContainsString("['prefix' => '/internal']", $routes);
-        $this->assertStringContainsString("\$r->put('/clients/{clientId}/capabilities'", $routes);
-        $this->assertStringContainsString("\$r->post('/clients/{clientId}/capabilities'", $routes);
-        $this->assertStringContainsString("\$r->get('/permissions'", $routes);
-        $this->assertStringContainsString('TestApp\Api\Controllers\InternalPermissions', $routes);
-        $this->assertStringNotContainsString('/capabilities/sync', $routes, 'a second, unpublished sync path');
-        // Open to the calling application's client credentials, without an API key header.
+        // The capabilities and permissions endpoints under the API version, like every other route:
+        // inside the version group, which the file closes before dispatching.
+        $versionGroup = substr($routes, (int) strpos($routes, "['prefix' => '/' . (defined('APIVERSION')"), (int) strpos($routes, 'return $router->dispatch'));
+        $this->assertStringContainsString("\$r->\$method('/capabilities/sync'", $versionGroup);
+        $this->assertStringContainsString("\$r->\$method('/capabilities/sync/{clientId}'", $versionGroup);
+        $this->assertStringContainsString("foreach (['post', 'put'] as \$method)", $versionGroup, 'PUT as well as POST');
+        $this->assertStringContainsString("\$r->get('/permissions'", $versionGroup);
+        $this->assertStringContainsString('TestApp\Api\Controllers\InternalPermissions', $versionGroup);
+        $this->assertStringNotContainsString('/internal', $routes, 'no route outside the version');
+        // Open to the calling application's client credentials, without an API key header: exact
+        // paths, because fnmatch's `*` crosses `/` and a pattern would open unrelated routes.
         $appConfig = require $this->tmpDir . '/app/app.php';
-        $this->assertSame(['/internal/clients/*/capabilities', '/internal/permissions'], $appConfig['public_api_paths'] ?? null);
+        $this->assertSame(['/1.0/capabilities/sync', '/1.0/capabilities/sync/*', '/1.0/permissions'], $appConfig['public_api_paths'] ?? null);
+        $this->assertSame('1.0', $appConfig['api_version'] ?? null, 'the version the open paths are written for');
         // The policy defaults are written out, equal to the built-in ones, so they can be changed there.
         $this->assertSame(\Pramnos\Auth\OAuthPolicyHelper::getDefaultAllowedGrantTypes(), $appConfig['authserver']['default_grants'] ?? null);
         $this->assertSame(\Pramnos\Auth\OAuthPolicyHelper::getDefaultAllowedAuthMethods(), $appConfig['authserver']['default_auth_methods'] ?? null);
@@ -468,8 +472,10 @@ class InitCommandUnitTest extends TestCase
         $this->assertArrayHasKey('/me', $overrides['paths']);
         $this->assertArrayHasKey('/session/info', $overrides['paths']);
         $this->assertArrayHasKey('/account/login', $overrides['paths']);
-        // Internal plumbing stays out of the public API document.
-        $this->assertArrayNotHasKey('/capabilities/sync', $overrides['paths']);
+        // Documented like the rest of the versioned API, answering to client credentials
+        $this->assertArrayHasKey('post', $overrides['paths']['/capabilities/sync'] ?? []);
+        $this->assertArrayHasKey('/capabilities/sync/{clientId}', $overrides['paths']);
+        $this->assertSame([], $overrides['paths']['/permissions']['get']['security'] ?? null, 'no API key or token: client credentials');
         // OAuth endpoints ARE documented, but with a path-level server override to
         // the site ROOT (they live on the web front controller, not the API base).
         $this->assertArrayHasKey('/oauth/token', $overrides['paths']);

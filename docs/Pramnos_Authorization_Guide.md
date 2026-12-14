@@ -675,7 +675,7 @@ means "this request is about no organisation" and is checked as before.
 
 **This changes what an unanswered action means for the generated CRUD endpoints.** Read
 [Checking permissions in an organisation](#checking-permissions-in-an-organisation) before
-you turn it on. `/api/internal/permissions` calls `resolveForOrganization()` when the
+you turn it on. `/api/<version>/permissions` calls `resolveForOrganization()` when the
 resource server passes `organization_id`; see the
 [AuthServer Integration guide](Pramnos_AuthServer_Integration_Guide.md).
 

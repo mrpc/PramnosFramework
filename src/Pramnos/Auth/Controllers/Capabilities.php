@@ -9,15 +9,15 @@ use Pramnos\Auth\CapabilitiesSyncService;
 use Pramnos\Http\Response;
 
 /**
- * Internal capabilities-push endpoint (feature 2, CI/CD push model).
+ * Capabilities-push endpoint (CI/CD push model).
  *
- * A resource server declares what it exposes by PUTting a JSON capabilities
- * manifest to `/api/internal/clients/{client_id}/capabilities`, authenticating
- * with its own Client Credentials. The manifest is applied by
+ * A resource server declares what it exposes by POSTing (or PUTting) a JSON
+ * capabilities manifest to `/api/<version>/capabilities/sync[/{client_id}]`,
+ * authenticating with its own Client Credentials. The manifest is applied by
  * CapabilitiesSyncService (upsert + soft-delete + MD5 short-circuit).
  *
  * Security: the caller may only push its OWN manifest — the authenticated
- * client must match the {client_id} in the path. Credentials are accepted as
+ * client must match a {client_id} in the path, when one is given. Credentials are accepted as
  * HTTP Basic (client_id:client_secret) or in the request body.
  *
  * The heavy collaborators (credential source, request body, sync service) are
@@ -35,7 +35,7 @@ class Capabilities extends Controller
     }
 
     /**
-     * PUT /api/internal/clients/{client_id}/capabilities
+     * POST|PUT /api/<version>/capabilities/sync[/{client_id}]
      *
      * @param string|null $clientId client_id from the path (validated against
      *                              the authenticated client when present).

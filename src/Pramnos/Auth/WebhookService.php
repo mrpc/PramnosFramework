@@ -149,7 +149,7 @@ class WebhookService
      *
      * Called by every writer of grants and role assignments — `Permissions`, `AdminAccess`,
      * `Role`, and the admin screens that write rows themselves — so an application caching
-     * `/api/internal/permissions` hears about a change however it was made.
+     * `/api/<version>/permissions` hears about a change however it was made.
      *
      * For a role the event names no user (`user_id` NULL: the column is a foreign key, so 0 is
      * not a value it can hold) and the payload carries the role, so the subscriber invalidates

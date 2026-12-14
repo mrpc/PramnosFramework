@@ -1224,11 +1224,11 @@ open, and off again afterwards.
 
 ## 4. Reading a user's permissions
 
-Your application server (never the browser) calls the internal permissions
-endpoint with its own **client credentials**, as HTTP Basic (RFC 6749 §2.3.1):
+Your application server (never the browser) calls the permissions endpoint
+with its own **client credentials**, as HTTP Basic (RFC 6749 §2.3.1):
 
 ```
-GET /api/internal/permissions?user_id={id}[&organization_id={id}]
+GET /api/<version>/permissions?user_id={id}[&organization_id={id}]
 Authorization: Basic base64({client_id}:{client_secret})
 ```
 
@@ -1264,7 +1264,7 @@ So the server knows which resources/scopes and ABAC condition keys your app
 understands, push a **capabilities manifest** (typically from CI/CD):
 
 ```
-PUT /api/internal/clients/{client_id}/capabilities
+POST /api/<version>/capabilities/sync
 Authorization: Basic base64(client_id:client_secret)
 Content-Type: application/json
 
@@ -1291,8 +1291,8 @@ the server compares its own hash of the body, so there is nothing extra to send.
 Authenticate with HTTP Basic (`client_id:client_secret`) or with `client_id` and
 `client_secret` as form fields. Either is fine — RFC 6749 §2.3.1 allows both.
 
-`POST` is accepted as well as `PUT`, for a CI runner that has no `PUT`. The
-operation is idempotent either way.
+`PUT` is accepted as well as `POST`, and so is `/api/<version>/capabilities/sync/{client_id}`, whose
+`client_id` must then be the authenticated client's own. The operation is idempotent either way.
 
 The response reports what it did, and the counts are worth checking in CI:
 
@@ -1322,35 +1322,35 @@ The declaration also shapes the permission form: with the client's id as *Applic
 grant can only name a resource and an action the client declares, and grants that point at a
 withdrawn one are marked — see [The Permissions screen](Pramnos_Authorization_Guide.md#the-permissions-screen).
 
-### Routing the internal endpoints
+### Routing the endpoints
 
-A project scaffolded with the `authserver` feature routes both internal endpoints in
-`src/Api/routes.php`, outside the version prefix — they are server-to-server plumbing, not the
-public API, and are left out of the OpenAPI document:
+A project scaffolded with the `authserver` feature routes both endpoints in `src/Api/routes.php`,
+inside the version group like every other API route, and documents them in its OpenAPI overrides:
 
 ```php
-$router->group(['prefix' => '/internal'], function (\Pramnos\Routing\Router $r): void {
-    $r->put('/clients/{clientId}/capabilities', fn ($clientId) => (new Api\Controllers\Capabilities($this))->sync($clientId));
-    $r->post('/clients/{clientId}/capabilities', fn ($clientId) => (new Api\Controllers\Capabilities($this))->sync($clientId));
-    $r->get('/permissions', fn () => (new Api\Controllers\InternalPermissions($this))->index());
-});
+foreach (['post', 'put'] as $method) {
+    $r->$method('/capabilities/sync', fn () => (new Api\Controllers\Capabilities($this))->sync());
+    $r->$method('/capabilities/sync/{clientId}', fn ($clientId) => (new Api\Controllers\Capabilities($this))->sync($clientId));
+}
+$r->get('/permissions', fn () => (new Api\Controllers\InternalPermissions($this))->index());
 ```
 
 The API layer asks every request for an `apikey` header unless its path is declared open, and
 these two authenticate the calling application by its own client credentials instead — so the
-scaffold declares them in `app/app.php`:
+scaffold declares them in `app/app.php`, with the API's version:
 
 ```php
-'public_api_paths' => ['/internal/clients/*/capabilities', '/internal/permissions'],
+'public_api_paths' => ['/1.0/capabilities/sync', '/1.0/capabilities/sync/*', '/1.0/permissions'],
 ```
 
 Without that line, a client that sends only its credentials gets `403 APIKeyMissing`, and has
-to send its client id as `apikey: <client_id>` beside them.
+to send its client id as `apikey: <client_id>` beside them. List the exact paths: the patterns
+are matched with `fnmatch()`, whose `*` also crosses `/`, so `/*/permissions` would open every
+route that ends in `permissions`. A new API version lists its own.
 
-A project without that group — `routes.php` is the project's own file and is not regenerated —
-adds it by hand, with an `InternalPermissions` wrapper beside `Capabilities` in
-`src/Api/Controllers/`. A route at `/api/<version>/capabilities/sync` is not one this guide
-publishes; once the clients use the internal path it can go.
+A project without these routes — `routes.php` is the project's own file and is not regenerated —
+adds them by hand, with `Capabilities` and `InternalPermissions` wrappers in
+`src/Api/Controllers/`.
 
 ---
 
@@ -1365,7 +1365,7 @@ webhook to your registered webhook URL:
 ```
 
 On receipt, **drop that user's cached permissions** so the next request re-fetches
-from `/api/internal/permissions`. When `subject_type` is `role`, drop the cache of every
+from `/api/<version>/permissions`. When `subject_type` is `role`, drop the cache of every
 user holding that role — or all of it, if you do not track who holds what.
 
 It is sent to **your** application only when the change concerns it: a permission with your
@@ -1665,7 +1665,7 @@ So: **a description means "nothing arrived", and no description means "what arri
 
 ```
 Discovery → Register → Authorize (PKCE) → Token (identity only)
-   → Fetch /api/internal/permissions → cache
+   → Fetch /api/<version>/permissions → cache
    → on permissions_changed webhook → invalidate cache
 ```
 

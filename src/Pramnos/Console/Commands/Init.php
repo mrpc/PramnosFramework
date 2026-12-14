@@ -1353,11 +1353,12 @@ class Init extends Command
             ? "    'api_version' => '1.0',\n"
               . "    'api' => [\n        'prefix'       => '$apiPrefix',\n        'cors_origins' => ['*'],\n        'version'      => '1.0',\n    ],\n"
             : '';
-        // The internal endpoints authenticate the calling application by its own client
-        // credentials, as the integration guide publishes them; without this the API key check
-        // in front of them answered 403 APIKeyMissing to a client that followed the guide.
+        // The capabilities and permissions endpoints authenticate the calling application by its
+        // own client credentials, so the API key check in front of every route would answer
+        // 403 APIKeyMissing to a client that sends only those. Exact paths, with the version
+        // written above: fnmatch's `*` crosses `/`, so a pattern would open unrelated routes too.
         if ($withApi && in_array('authserver', $features, true)) {
-            $apiSection .= "    'public_api_paths' => ['/internal/clients/*/capabilities', '/internal/permissions'],\n";
+            $apiSection .= "    'public_api_paths' => ['/1.0/capabilities/sync', '/1.0/capabilities/sync/*', '/1.0/permissions'],\n";
         }
         // The grants and client authentication methods an application without a policy of its
         // own may use; written out so they can be changed here rather than per application.
@@ -3275,9 +3276,57 @@ CSS;
                     ],
                 ],
             ];
+        }
 
-            // The capabilities and permissions endpoints are server-to-server plumbing under
-            // /api/internal, outside the public versioned API — not documented here.
+        // ── authserver: what an application declares, and what a user may do in it ──
+        // Both authenticate with the calling application's own client credentials, not the API key.
+        if ($hasAuthServer) {
+            $clientAuth = 'Authenticates with the calling application\'s own client credentials: HTTP Basic (client_id:client_secret) or client_id and client_secret as form fields. No API key.';
+            $sync = [
+                'tags'        => ['Capabilities'],
+                'summary'     => 'Sync',
+                'description' => 'Declare the resources, scopes and ABAC condition keys this application understands. An unchanged manifest answers status "unchanged"; anything no longer declared is deactivated, never deleted. PUT is accepted as well as POST. ' . $clientAuth,
+                'security'    => [],
+                'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                    'resources'  => ['type' => 'object', 'description' => 'name => {description, scopes: {scope => description}}'],
+                    'conditions' => ['type' => 'object', 'description' => 'key => {value_type, description}'],
+                ]]]]],
+                'responses'   => [
+                    '200' => $jsonResponse('Synced, or unchanged', [
+                        'status'      => ['type' => 'string', 'example' => 'synced'],
+                        'resources'   => ['type' => 'integer'],
+                        'scopes'      => ['type' => 'integer'],
+                        'conditions'  => ['type' => 'integer'],
+                        'deactivated' => ['type' => 'integer'],
+                    ]),
+                    '400' => ['description' => 'Malformed manifest'],
+                    '401' => ['description' => 'Bad client credentials'],
+                    '403' => ['description' => 'The clientId in the path is not the authenticated client'],
+                ],
+            ];
+            $paths['/capabilities/sync'] = ['post' => $sync + ['operationId' => 'capabilitiesSync']];
+            $paths['/capabilities/sync/{clientId}'] = ['post' => $sync + [
+                'operationId' => 'capabilitiesSyncClient',
+                'parameters'  => [['name' => 'clientId', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Must be the authenticated client']],
+            ]];
+            $paths['/permissions'] = [
+                'get' => [
+                    'tags'        => ['Permissions'],
+                    'operationId' => 'permissionsIndex',
+                    'summary'     => 'For a user',
+                    'description' => 'What a user may do in the calling application: the grants are resolved here rather than carried in the token, so revoking one takes effect at the next call. ' . $clientAuth,
+                    'security'    => [],
+                    'parameters'  => [
+                        ['name' => 'user_id', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']],
+                        ['name' => 'client_id', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                        ['name' => 'organization_id', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer']],
+                    ],
+                    'responses'   => [
+                        '200' => $jsonResponse('The user\'s permissions in this application'),
+                        '401' => ['description' => 'Bad client credentials'],
+                    ],
+                ],
+            ];
         }
 
         $overrides = [
@@ -3484,44 +3533,35 @@ $router->group(
 {{ routes }}
     }
 );
-{{ internal }}
+
 return $router->dispatch($newRequest);
 ROUTES;
 
-        $internal = '';
         if (in_array('authserver', $enabledFeatures, true)) {
             $controllers = '\\' . $namespace . '\\Api\\Controllers\\';
-            $internal = <<<INTERNAL
+            $routeBlock .= <<<AUTHSERVER
 
-/*
- * Server-to-server endpoints for the applications this server already trusts, at the paths the
- * AuthServer Integration Guide publishes. Outside the version prefix: they are plumbing, not the
- * public API. Both authenticate with the calling application's own client credentials.
- */
-\$router->group(
-    ['prefix' => '/internal'],
-    function (\\Pramnos\\Routing\\Router \$r): void {
-        // An application declares its resources, scopes and condition keys. POST too, for a CI
-        // runner without PUT; the sync is idempotent.
-        \$r->put('/clients/{clientId}/capabilities', function (\$clientId) {
-            return (new {$controllers}Capabilities(\$this))->sync(\$clientId);
-        });
-        \$r->post('/clients/{clientId}/capabilities', function (\$clientId) {
-            return (new {$controllers}Capabilities(\$this))->sync(\$clientId);
-        });
-        // An application asks what a user may do in it.
+
+        // An application declares its resources, scopes and condition keys, with its own client
+        // credentials. PUT too; the sync is idempotent. A clientId in the path must be the caller.
+        foreach (['post', 'put'] as \$method) {
+            \$r->\$method('/capabilities/sync', function () {
+                return (new {$controllers}Capabilities(\$this))->sync();
+            });
+            \$r->\$method('/capabilities/sync/{clientId}', function (\$clientId) {
+                return (new {$controllers}Capabilities(\$this))->sync(\$clientId);
+            });
+        }
+        // An application asks what a user may do in it, with its own client credentials.
         \$r->get('/permissions', function () {
             return (new {$controllers}InternalPermissions(\$this))->index();
         });
-    }
-);
-
-INTERNAL;
+AUTHSERVER;
         }
 
         $this->writeFile(
             'src/Api/routes.php',
-            str_replace(['{{ routes }}', '{{ internal }}'], [$routeBlock, $internal], $routesStub)
+            str_replace('{{ routes }}', $routeBlock, $routesStub)
         );
 
         $apiClass = <<<PHP
