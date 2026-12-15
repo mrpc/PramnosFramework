@@ -468,8 +468,10 @@ shared by the mic and every answer's 🔊 button:
   question (`ContextAssembler::SPOKEN`), to open with one or two plain sentences that stand by
   themselves, then a blank line before any detail. The answer is then read aloud: whole up to 400
   characters, otherwise its opening paragraph followed by "See the report I prepared for you" when
-  it made one, or "The rest is written on the screen". The person turns this off with the 🔊 box
-  beside the mic. The choice is kept with their account (`answers_aloud`, on by default) by the
+  it made one, or "The rest is written on the screen". The person turns this off in the page's ⚙
+  menu, with "Answer aloud when I ask aloud". That is where it lives, not in the composer, because
+  it is a setting rather than a choice made for each question. The ⚙ appears for it alone when
+  voice is on. The choice is kept with their account (`answers_aloud`, on by default) by the
   pages' `voicereply` action, and `ReadsAloud::repliesAloud($user)` reads it.
 - **The chat pages read through it on their own.** Where a speech server is set up
   (`Speech::config()`), the conversations page and the analyst's draw

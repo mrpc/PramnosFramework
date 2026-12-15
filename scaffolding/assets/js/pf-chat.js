@@ -43,7 +43,7 @@
  *                                  (`speech.pronounce`), given to pf-speech-sanitizer.js so the
  *                                  browser's voice says them as the speech server does
  *   data-pf-chat-voice-reply-url — on the page: where the person's "answer aloud" choice is kept;
- *                                  the composer's [data-pf-chat-voice-reply] checkbox is it. A
+ *                                  the page's [data-pf-chat-voice-reply] checkbox (in ⚙) is it. A
  *                                  question dictated is sent with `voice=1` and, the choice on,
  *                                  its answer read aloud — the opening of a long one
  *   [data-pf-chat-model]         — in the composer: a <select> of the models this person may
@@ -846,9 +846,9 @@
         }
 
         // Whether a question asked aloud is answered aloud: kept with the person's account.
-        var replyToggle = form ? form.querySelector('[data-pf-chat-voice-reply]') : null;
+        var replyToggle = root.querySelector('[data-pf-chat-voice-reply]');
         var replyUrl = root.getAttribute('data-pf-chat-voice-reply-url');
-        if (replyToggle && replyUrl) {
+        if (form && replyToggle && replyUrl) {
             replyToggle.addEventListener('change', function () {
                 var body = new FormData();
                 Array.prototype.forEach.call(form.querySelectorAll('input[type="hidden"]'), function (field) {
@@ -1163,7 +1163,7 @@
                             aloud.setAttribute('name', 'voice');
                             aloud.setAttribute('value', '1');
                             form.appendChild(aloud);
-                            var toggle = form.querySelector('[data-pf-chat-voice-reply]');
+                            var toggle = root.querySelector('[data-pf-chat-voice-reply]');
                             if (!toggle || toggle.checked) {
                                 root.setAttribute('data-pf-chat-reply-aloud', '');
                             }

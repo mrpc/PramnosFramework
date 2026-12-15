@@ -160,7 +160,8 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                 {!! \Pramnos\Llm\Chat\Web\ShareView::recipients(is_array($this->shares ?? null) ? $this->shares : [], $u['unshare'], $openId, $token(), $c) !!}
             @endif
             @php // The page's own tools, out of the way: a gear with whichever of them the reader has.; @endphp
-            @if (!empty($this->settingsUrl) || $u['all'] !== '' || $u['reviews'] !== '' || $u['skills'] !== '' || $u['skillcatalog'] !== '' || $u['memories'] !== '')
+            @php $replyChoice = $voiceOn && $u['voicereply'] !== ''; @endphp
+            @if (!empty($this->settingsUrl) || $u['all'] !== '' || $u['reviews'] !== '' || $u['skills'] !== '' || $u['skillcatalog'] !== '' || $u['memories'] !== '' || $replyChoice)
                 <details class="pf-ask-gear">
                     <summary aria-label="{{ t('Ask page tools') }}" title="{{ t('Ask page tools') }}" style="list-style:none;cursor:pointer"><span class="pf-chat-gear">⚙</span></summary>
                     <ul class="{!! $c['card'] !!}">
@@ -170,6 +171,8 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                         @if ($u['skills'] !== '')<li><a href="{{ $u['skills'] }}">{{ t('My skills') }}</a></li>@endif
                         @if ($u['skillcatalog'] !== '')<li><a href="{{ $u['skillcatalog'] }}">{{ t('The application\'s skills') }}</a></li>@endif
                         @if ($u['memories'] !== '')<li><a href="{{ $u['memories'] }}">{{ t('Everybody\'s memory') }}</a></li>@endif
+                        {{-- A choice kept with the person's account (chat/voicereply), not one per question: here, not in the composer. --}}
+                        @if ($replyChoice)<li><label class="pf-chat-voice-reply"><input type="checkbox" data-pf-chat-voice-reply{!! \Pramnos\Llm\Chat\Web\ChatPageController::repliesAloud(\Pramnos\User\User::getCurrentUser() ?: null) ? ' checked' : '' !!}> {{ t('Answer aloud when I ask aloud') }}</label></li>@endif
                     </ul>
                 </details>
             @endif
@@ -273,7 +276,6 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                 <div class="pf-chat-bar">
                     @if ($voiceOn)
                         <button type="button" class="pf-chat-mic" data-pf-chat-mic aria-pressed="false" title="{{ t('Dictate your question') }}">🎤<span class="pf-sr-only">{{ t('Dictate your question') }}</span></button>
-                        @if ($u['voicereply'] !== '')<label class="pf-chat-voice-reply" title="{{ t('Answer aloud a question asked aloud') }}"><input type="checkbox" data-pf-chat-voice-reply{!! \Pramnos\Llm\Chat\Web\ChatPageController::repliesAloud(\Pramnos\User\User::getCurrentUser() ?: null) ? ' checked' : '' !!}> 🔊<span class="pf-sr-only">{{ t('Answer aloud a question asked aloud') }}</span></label>@endif
                     @endif
                     @if ($modelChoices !== [] && ($u['modelchoice'] ?? '') !== '')<label class="pf-chat-model"><span class="pf-sr-only">{{ t('Model') }}</span><select data-pf-chat-model data-pf-chat-model-url="{{ $u['modelchoice'] }}" title="{{ t('The model that answers') }}"><option value="">{{ t('Automatic') }}</option>@foreach ($modelChoices as $choice)<option value="{{ $choice['key'] }}"{!! $choice['key'] === $modelChosen ? ' selected' : '' !!}>{{ $choice['name'] }}</option>@endforeach</select></label>@endif
                     <label class="pf-chat-attach" title="{{ t('Attach a document') }}">📎<span class="pf-sr-only">{{ t('Attach a document') }}</span>

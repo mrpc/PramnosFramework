@@ -2614,6 +2614,7 @@ return [
     'The older %d messages are summarised' => 'Τα %d παλιότερα μηνύματα έχουν συνοψιστεί',
     'Previous reports (%d)' => 'Προηγούμενες αναφορές (%d)',
     'Turn into a report' => 'Μετατροπή σε αναφορά',
+    'Answer aloud when I ask aloud' => 'Απάντηση φωναχτά όταν ρωτάω φωναχτά',
     'Scheduled run' => 'Προγραμματισμένη εκτέλεση',
     'Turn the scheduled task "%s" into a report: rewrite its question so that it stands on its own, and make it a report.' => 'Μετάτρεψε την προγραμματισμένη εργασία «%s» σε αναφορά: ξαναγράψε την ερώτησή της ώστε να στέκεται μόνη της, και κάν\' την αναφορά.',
     'Span' => 'Διάστημα',

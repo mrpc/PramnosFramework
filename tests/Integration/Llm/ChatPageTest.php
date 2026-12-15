@@ -296,6 +296,9 @@ class ChatPageTest extends LlmTestCase
         $this->assertTrue($again);
         $this->assertStringContainsString('data-pf-chat-voice-reply-url="', $page);
         $this->assertMatchesRegularExpression('~<input type="checkbox" data-pf-chat-voice-reply>~', $page, 'drawn unchecked: the choice is off');
+        // In ⚙ as a setting, not beside 🎤 in the composer.
+        $this->assertMatchesRegularExpression('~<details class="pf-ask-gear">(?:(?!</details>).)*data-pf-chat-voice-reply(?:(?!</details>).)*Answer aloud when I ask aloud~s', $page);
+        $this->assertDoesNotMatchRegularExpression('~<form[^>]*pf-chat-composer(?:(?!</form>).)*data-pf-chat-voice-reply~s', $page, 'not in the composer');
         $this->assertStringContainsString('"status":401', (string) $nobody);
         $this->assertTrue(ChatPageController::repliesAloud(null), 'nobody known: on');
         $this->db->queryBuilder()->table('#PREFIX#userdetails')->where('userid', (int) $user->userid)->delete();

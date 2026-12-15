@@ -1170,12 +1170,34 @@ test('a silence after dictating sends the question; nothing said or the mic pres
  * be said — and, the person's "answer aloud" choice on, the page marks the answer to be read.
  * With the choice off, it is sent the same way and nothing is marked.
  */
+/**
+ * The "answer aloud" choice lives in ⚙, outside the composer: changing it keeps it with the
+ * person's account, posted with the form's token to where the page says.
+ */
+test('the answer-aloud choice in the gear is kept with the account', () => {
+    // Arrange — drawn in the gear menu, so present before the script starts
+    const toggle = element('input', { type: 'checkbox', 'data-pf-chat-voice-reply': '' });
+    toggle.checked = true;
+    const ui = run({ answers: [{}], attributes: { 'data-pf-chat-voice': '', 'data-pf-chat-voice-reply-url': '/chat/voicereply' }, before: [toggle] });
+
+    // Act — turned off
+    toggle.checked = false;
+    toggle.dispatch('change');
+
+    // Assert
+    const kept = ui.requests.find((r) => r.url === '/chat/voicereply');
+    assert.ok(kept, 'posted to the page\'s address');
+    assert.equal(kept.method, 'POST');
+    assert.deepEqual(kept.body.fields.find((f) => f[0] === 'on'), ['on', '0']);
+});
+
 test('a dictated question is sent as asked aloud, its answer marked to be read', () => {
     // Arrange
     let options;
     const voice = { dictating: false, startDictation(o) { options = o; this.dictating = true; return true; }, stopDictation() {} };
     const ui = run({ answers: [], attributes: { 'data-pf-chat-voice': '' }, mic: true, pfVoice: { createVoiceState: () => voice } });
-    const toggle = ui.form.appendChild(element('input', { type: 'checkbox', 'data-pf-chat-voice-reply': '' }));
+    // In ⚙, outside the composer's form: the page's choice, not the question's.
+    const toggle = ui.page.appendChild(element('input', { type: 'checkbox', 'data-pf-chat-voice-reply': '' }));
     toggle.checked = true;
     const sentFields = [];
     const voiceFields = () => ui.form.children.filter((c) => c.getAttribute('name') === 'voice' && c.getAttribute('value') === '1').length;
