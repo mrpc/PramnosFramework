@@ -187,7 +187,9 @@ class ChatPageTest extends LlmTestCase
             $opened = (string) $this->page(theme: $theme)->display();
 
             // Assert
-            $this->assertStringContainsString('<summary>Previous reports (1)</summary><details class="pf-chat-run" style="margin:8px 0 8px 1rem"><summary>Monday 7 December 2026</summary>', $page, $theme);
+            $this->assertMatchesRegularExpression('#<summary>Previous reports \(1\)</summary><details class="pf-chat-run" style="margin:8px 0 8px 1rem"><summary><time datetime="[^"]+Z" data-pf-chat-time>#', $page, $theme . ': named by when it ran');
+            $this->assertSame(2, substr_count($page, '>Scheduled run · <time'), $theme . ': each run\'s question a label');
+            $this->assertStringNotContainsString('Scheduled task &quot;Sign-ups&quot;', $page, $theme . ': not drawn as the person\'s words');
             $this->assertSame(1, substr_count($page, 'class="pf-chat-runs"'), $theme . ': the latest is not folded');
             $this->assertStringContainsString('id="pf-chat-m' . ($first + 3) . '"', $page, $theme . ': a message a link scrolls to');
             $this->assertSame(2, substr_count($page, '>Turn into a report</a>'), $theme . ': under each run\'s answer');

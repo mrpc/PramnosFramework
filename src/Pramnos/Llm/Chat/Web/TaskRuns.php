@@ -11,7 +11,8 @@ namespace Pramnos\Llm\Chat\Web;
  * reports (N)", each opened on its own. What the model is sent is not touched: this is drawing.
  *
  * A run is the question a run asks — `Scheduled task "<title>", run on <day>:` — and the answers
- * after it, up to the next thing the person says.
+ * after it, up to the next thing the person says. That question is the model's, not the person's:
+ * it is drawn as a small label, "Scheduled run · <when>", rather than as something they said.
  */
 final class TaskRuns
 {
@@ -27,7 +28,8 @@ final class TaskRuns
      * @param string                     $convert  Where "Turn into a report" leads, the words to ask
      *                                             added at the end; '' leaves it out
      * @param string                     $class    The class of that link
-     * @return array<int, array{before: string, after: string}>
+     * @return array<int, array{before: string, after: string, question?: string}> `question`: what to draw in place
+     *                                                                         of a run's question to the model
      */
     public static function marks(array $messages, int $target = 0, string $convert = '', string $class = ''): array
     {
@@ -36,7 +38,7 @@ final class TaskRuns
         foreach ($messages as $i => $m) {
             if (($m['role'] ?? '') === 'user') {
                 $runs[] = preg_match(self::QUESTION, (string) ($m['content'] ?? ''), $q) === 1
-                    ? ['from' => $i, 'to' => $i, 'title' => $q[1], 'day' => trim($q[2]), 'target' => false]
+                    ? ['from' => $i, 'to' => $i, 'title' => $q[1], 'day' => trim($q[2]), 'at' => Stamp::iso((string) ($m['created_at'] ?? '')), 'target' => false]
                     : null;
             }
             $last = array_key_last($runs);
@@ -61,6 +63,14 @@ final class TaskRuns
         $folded = array_map(static fn (array $r, int $k): bool => $k !== $latest && !$r['target'], $runs, array_keys($runs));
 
         foreach ($runs as $k => $run) {
+            // When it ran, on the reader's clock and in their language (pf-chat.js), not the
+            // English day the question to the model carries; that day only where there is no time.
+            $when = $run['at'] === '' ? $e($run['day'])
+                : '<time datetime="' . $e($run['at']) . '" data-pf-chat-time>' . $e(Stamp::text($run['at'])) . '</time>';
+            // The question to the model is not the person's: a small label in its place.
+            $marks[$run['from']] ??= ['before' => '', 'after' => ''];
+            $marks[$run['from']]['question'] = '<p class="pf-chat-run-label" style="margin:0 0 8px;text-align:center;font-size:.85em;opacity:.7">'
+                . $e(t('Scheduled run')) . ' · ' . $when . '</p>';
             if ($convert !== '' && ($messages[$run['to']]['role'] ?? '') === 'assistant') {
                 $ask = sprintf(t('Turn the scheduled task "%s" into a report: rewrite its question so that it stands on its own, and make it a report.'), $run['title']);
                 $add($run['to'], 'after', '<p class="pf-chat-run-convert" style="margin:-8px 0 16px"><a class="' . $e($class) . '" href="'
@@ -79,7 +89,7 @@ final class TaskRuns
                 }
                 $add($run['from'], 'before', '<details class="pf-chat-runs" style="margin-bottom:16px"><summary>' . $e(sprintf(t('Previous reports (%d)'), $count)) . '</summary>');
             }
-            $add($run['from'], 'before', '<details class="pf-chat-run" style="margin:8px 0 8px 1rem"><summary>' . $e($run['day']) . '</summary>');
+            $add($run['from'], 'before', '<details class="pf-chat-run" style="margin:8px 0 8px 1rem"><summary>' . $when . '</summary>');
             $add($run['to'], 'after', '</details>' . ($closes ? '</details>' : ''));
         }
 

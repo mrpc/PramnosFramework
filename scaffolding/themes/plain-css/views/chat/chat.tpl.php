@@ -189,6 +189,9 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                 @php /* A scheduled question's runs: the older ones folded, the one a notice opened (`m`) left open. */ $runMarks = \Pramnos\Llm\Chat\Web\TaskRuns::marks(array_values($open['messages'] ?? []), (int) ($this->target ?? 0), $openId > 0 ? $u['page'] . (str_contains($u['page'], '?') ? '&' : '?') . 'c=' . $openId . '&q=' : '', $c['btnGhost']); @endphp
                 @foreach (array_values($open['messages'] ?? []) as $mi => $m)
                     {!! $runMarks[$mi]['before'] ?? '' !!}
+                    @if (isset($runMarks[$mi]['question']))
+                    {!! $runMarks[$mi]['question'] !!}
+                    @else
                     @php $mine = $m['role'] === 'user'; $at = \Pramnos\Llm\Chat\Web\Stamp::iso((string) ($m['created_at'] ?? '')); @endphp
                     <article class="pf-chat-message"@if (!empty($m['message_id'])) id="pf-chat-m{{ (int) $m['message_id'] }}"@endif data-pf-chat-role="{!! $mine ? 'user' : 'assistant' !!}" style="display:flex;flex-direction:column;align-items:{!! $mine ? 'flex-end' : 'flex-start' !!};margin-bottom:16px">
                         <header class="{!! $c['muted'] !!}" style="margin-bottom:4px"><strong>{{ $mine ? t('You') : $name }}</strong>@if ($at !== '') · <time datetime="{{ $at }}" data-pf-chat-time>{{ \Pramnos\Llm\Chat\Web\Stamp::text($at) }}</time>@endif</header>
@@ -246,6 +249,7 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                             @if ($u['rate'] !== '' && !empty($m['message_id'])){!! \Pramnos\Llm\Chat\Web\RatingView::buttons($m, $u['rate'], $openId, $token(), $c) !!}@endif
                         @endif
                     </article>
+                    @endif
                     {!! $runMarks[$mi]['after'] ?? '' !!}
                 @endforeach
 

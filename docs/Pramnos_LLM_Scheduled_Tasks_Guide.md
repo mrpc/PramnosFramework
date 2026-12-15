@@ -38,6 +38,10 @@ readers, so it does not become one person's question.
 **How the conversation page draws the runs.** In an ask's conversation (`chat/chat.tpl.php`, every
 theme, by way of `Chat\Web\TaskRuns::marks()`):
 
+- A run's question is the model's, not the person's, so it is drawn as a small label,
+  "Scheduled run · <when>", and not as something the person said. The time is a
+  `<time data-pf-chat-time>` that `pf-chat.js` shows in the reader's time zone and language, and it
+  also names each folded run. The question the model is sent stays in English.
 - The latest run is open, and so is what the person said between runs.
 - Older runs back to back are folded behind "Previous reports (N)", and each opens on its own.
 - `?m=` keeps its run unfolded, and the browser scrolls to it (`.pf-chat-message:target` in
