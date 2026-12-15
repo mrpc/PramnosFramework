@@ -2233,7 +2233,7 @@ a.pf-person:hover { background: var(--pf-subtle); }
    against main's bare edge while they started 12px in, reading as two misaligned elements. */
 .pf-ask-gear { position: absolute; top: 12px; right: 12px; z-index: 10; }
 .pf-ask-gear > summary { list-style: none; cursor: pointer; }
-.pf-ask-gear > ul { position: absolute; right: 0; left: auto; margin: 4px 0 0; padding: 8px 12px; list-style: none; white-space: nowrap; }
+.pf-ask-gear > ul { position: absolute; right: 0; left: auto; width: max-content; max-width: min(22rem, calc(100vw - 2rem)); margin: 4px 0 0; padding: 8px 12px; list-style: none; }
 .pf-chat-messages { flex: 1 0 auto; }
 .pf-chat-empty .pf-chat-messages { flex: 0 0 auto; }
 /* One column: the title, Share, the answers and their tools, the composer — wide enough for a report's tables. */

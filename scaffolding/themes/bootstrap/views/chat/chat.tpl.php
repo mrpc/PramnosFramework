@@ -164,7 +164,8 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
             @if (!empty($this->settingsUrl) || $u['all'] !== '' || $u['reviews'] !== '' || $u['skills'] !== '' || $u['skillcatalog'] !== '' || $u['memories'] !== '' || $replyChoice)
                 <details class="pf-ask-gear">
                     <summary aria-label="{{ t('Ask page tools') }}" title="{{ t('Ask page tools') }}" style="list-style:none;cursor:pointer"><span class="pf-chat-gear">⚙</span></summary>
-                    <ul class="{!! $c['card'] !!}">
+                    {{-- pf-chat-card alone: a theme's `.card` is `position: relative`, and where components.css is built into a layer it wins and the menu widens the gear. --}}
+                    <ul class="pf-chat-card">
                         @if (!empty($this->settingsUrl))<li><a href="{{ $this->settingsUrl }}">{{ t('Settings') }}</a></li>@endif
                         @if ($u['all'] !== '')<li><a href="{{ $u['all'] }}">{{ t('Other people\'s Ask conversations') }}</a></li>@endif
                         @if ($u['reviews'] !== '')<li><a href="{{ $u['reviews'] }}">{{ t('Answers to review') }}</a></li>@endif
