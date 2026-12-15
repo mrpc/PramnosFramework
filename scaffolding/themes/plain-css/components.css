@@ -2224,7 +2224,8 @@ a.pf-person:hover { background: var(--pf-subtle); }
 @media (max-width: 767.98px) {
     .pf-chat-layout > .pf-chat-nav, .pf-chat-layout > .pf-chat-main, .pf-chat-layout > .pf-chat-aside { flex: 1 1 100% !important; }
     .pf-chat-main { min-height: 0; }
-    [data-pf-chat-docked] .pf-chat-composer { margin-right: 4.5rem; }
+    /* Over `.pf-chat-main > :not(.pf-ask-gear)` (width 100%, auto margins): narrower by the room, not wider. */
+    .pf-chat[data-pf-chat-docked] .pf-chat-main > .pf-chat-composer { width: auto; margin-left: 0; margin-right: 4.5rem; }
 }
 /* The page's own tools (⚙) in the column's top corner, their menu opening towards the edge.
    12px, not 0: the nav/aside columns beside it pad their own content by the same 12px, and
