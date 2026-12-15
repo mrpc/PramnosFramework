@@ -134,7 +134,8 @@ class RoutinesAsksConsentTest extends LlmTestCase
         $this->assertStringContainsString('Scheduled task "Morning"', self::spoken($this->sent[0])[0]['content']);
         $this->assertNotContains('schedule_task', array_column(array_column($this->sent[0]['body']['tools'], 'function'), 'name'));
         $this->assertSame([[7, 'Morning', true, '']], array_map(static fn (array $d): array => [$d[0], $d[1]->title, $d[1]->ok, $d[1]->why], $routines->delivered));
-        $this->assertStringEndsWith('chat?c=' . $row['conversation_id'], $routines->delivered[0][1]->link);
+        // The link opens at this run's answer (`m`), in its conversation.
+        $this->assertMatchesRegularExpression('#chat\?c=' . $row['conversation_id'] . '&m=\d+\#pf-chat-m\d+$#', $routines->delivered[0][1]->link);
         $this->assertSame('Report ready', $routines->mine($scope)[0]['latest']['content']);
 
         // The owner deleted the conversation: the next run starts another

@@ -187,9 +187,11 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                     {{-- What the older messages became: the summary the assistant goes on from, to read. --}}
                     <details class="pf-chat-summary {!! $c['muted'] ?? '' !!}" style="margin:0 0 .75rem"><summary>{{ sprintf(t('The older %d messages are summarised'), (int) ($open['folded'] ?? 0)) }}</summary><div style="white-space:pre-wrap">{{ $open['summary'] }}</div></details>
                 @endif
-                @foreach ($open['messages'] ?? [] as $m)
+                @php /* A scheduled question's runs: the older ones folded, the one a notice opened (`m`) left open. */ $runMarks = \Pramnos\Llm\Chat\Web\TaskRuns::marks(array_values($open['messages'] ?? []), (int) ($this->target ?? 0), $openId > 0 ? $u['page'] . (str_contains($u['page'], '?') ? '&' : '?') . 'c=' . $openId . '&q=' : '', $c['btnGhost']); @endphp
+                @foreach (array_values($open['messages'] ?? []) as $mi => $m)
+                    {!! $runMarks[$mi]['before'] ?? '' !!}
                     @php $mine = $m['role'] === 'user'; $at = \Pramnos\Llm\Chat\Web\Stamp::iso((string) ($m['created_at'] ?? '')); @endphp
-                    <article class="pf-chat-message" data-pf-chat-role="{!! $mine ? 'user' : 'assistant' !!}" style="display:flex;flex-direction:column;align-items:{!! $mine ? 'flex-end' : 'flex-start' !!};margin-bottom:16px">
+                    <article class="pf-chat-message"@if (!empty($m['message_id'])) id="pf-chat-m{{ (int) $m['message_id'] }}"@endif data-pf-chat-role="{!! $mine ? 'user' : 'assistant' !!}" style="display:flex;flex-direction:column;align-items:{!! $mine ? 'flex-end' : 'flex-start' !!};margin-bottom:16px">
                         <header class="{!! $c['muted'] !!}" style="margin-bottom:4px"><strong>{{ $mine ? t('You') : $name }}</strong>@if ($at !== '') · <time datetime="{{ $at }}" data-pf-chat-time>{{ \Pramnos\Llm\Chat\Web\Stamp::text($at) }}</time>@endif</header>
                         <div class="{!! $mine ? $c['question'] : $c['answer'] !!}" style="{!! $mine ? 'padding:10px 14px;max-width:80%;background-color:rgba(128,128,128,.12);border-radius:1rem' : 'width:100%' !!}">
                         @if ($mine)
@@ -245,6 +247,7 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                             @if ($u['rate'] !== '' && !empty($m['message_id'])){!! \Pramnos\Llm\Chat\Web\RatingView::buttons($m, $u['rate'], $openId, $token(), $c) !!}@endif
                         @endif
                     </article>
+                    {!! $runMarks[$mi]['after'] ?? '' !!}
                 @endforeach
 
                 @if ($waiting)

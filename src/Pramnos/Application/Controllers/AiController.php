@@ -124,6 +124,8 @@ class AiController extends Controller
         $view->commands = is_array($analyst['commands'] ?? null) ? $analyst['commands'] : [];
         // `?q=`: a question begun elsewhere — "Ask about this" on a report's card — left to be sent.
         $view->prefill  = mb_substr((string) $request->get('q', '', 'get'), 0, 2000);
+        // `?m=`: the message to open at — a scheduled run's, whose run then stays unfolded.
+        $view->target   = (int) $request->get('m', 0, 'get', 'int');
         $view->urls        = [
             'page'    => adminUrl('Ai'),
             'ask'     => adminUrl('Ai/ask'),
@@ -808,7 +810,8 @@ class AiController extends Controller
     /** The analyst's first address: the Ask page now. */
     public function analyst(): mixed
     {
-        $query = array_filter(['c' => (int) ($_GET['c'] ?? 0), 'ask' => (int) ($_GET['ask'] ?? 0)]);
+        // `m`: the message a scheduled run's notice opens at; the browser keeps its fragment.
+        $query = array_filter(['c' => (int) ($_GET['c'] ?? 0), 'ask' => (int) ($_GET['ask'] ?? 0), 'm' => (int) ($_GET['m'] ?? 0)]);
         $this->redirect(adminUrl('Ai') . ($query === [] ? '' : '?' . http_build_query($query)), true, '301');
 
         return null;

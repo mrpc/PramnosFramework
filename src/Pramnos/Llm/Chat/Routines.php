@@ -595,9 +595,11 @@ class Routines
         } elseif ($routine['kind'] === self::REMINDER) {
             $this->remind($audience, (string) $routine['prompt'], $policy->link($routine, $run), $scope);
         } else {
-            $why = $ok ? '' : (string) $answer['says'] . ($pause ? ' It was paused after ' . $failures . ' failures in a row; resume it when this is fixed.' : '');
+            $why  = $ok ? '' : (string) $answer['says'] . ($pause ? ' It was paused after ' . $failures . ' failures in a row; resume it when this is fixed.' : '');
+            // To this run's answer, not to the top of a conversation of every run so far.
+            $link = $ok ? self::toMessage($this->chat->assistant()->conversationUrl($conversationId), (int) ($answer['message']['message_id'] ?? 0)) : null;
             foreach ($audience as $userId) {
-                $this->tell($userId, (string) $routine['title'], $ok, $why, $conversationId);
+                $this->tell($userId, (string) $routine['title'], $ok, $why, $conversationId, $link);
             }
         }
 
@@ -1161,9 +1163,10 @@ class Routines
 
         return [
             'schedule_task' => [
-                'description' => 'Schedule something for this person. kind "report": a report its readers receive, written without a '
-                    . 'conversation and changing nothing — "every Monday send the team the week\'s figures". kind "ask": a question asked again automatically — "every morning give me '
-                    . 'a report", "each Monday summarise last week" — answered into its own conversation, and they are notified. '
+                'description' => 'Schedule something for this person. kind "ask": this question asked again in this conversation, '
+                    . 'with what was said here — "send me this every day", "the table above, each Monday"; they correct it here. kind '
+                    . '"report": a report standing on its own, a page for each run that can be shared, written without a conversation '
+                    . 'and changing nothing — "every Monday send the team the week\'s figures". When it is not clear which they want, ask. '
                     . 'kind "reminder": "remind me in an hour about X", "on Friday at 9 tell me to call Maria" — they are notified in '
                     . 'their own words, and nothing is asked. A task that already does the same is refused with its id: change that one '
                     . 'with update_scheduled_task instead. Confirm what you scheduled in one sentence, with when it runs next.',
@@ -1205,9 +1208,13 @@ class Routines
                 },
             ],
             'update_scheduled_task' => [
-                'description' => 'Change one of this person\'s scheduled tasks by id — its words, its time, how often, or pause and resume it.',
+                'description' => 'Change one of this person\'s scheduled tasks by id — its words, its time, how often, whether it is '
+                    . 'an ask or a report, or pause and resume it.',
                 'parameters'  => ['type' => 'object', 'properties' => [
                     'routine_id' => ['type' => 'integer'],
+                    'kind'       => ['type' => 'string', 'enum' => [self::ASK, self::REPORT], 'description' => 'Turn an ask into a report or back. '
+                        . 'A report is written without this conversation: give a prompt too that says everything this one leaves to the '
+                        . 'conversation — which figures, which period, which table.'],
                     'title'      => ['type' => 'string'],
                     'prompt'     => ['type' => 'string'],
                     'active'     => ['type' => 'boolean', 'description' => 'false pauses it, true resumes it.'],
@@ -1330,7 +1337,7 @@ class Routines
      * Change one of this person's tasks: its words, schedule, or whether it is active. What is not
      * given stays; a new schedule is checked as a new task's is, and its next run worked out again.
      *
-     * @param array<string, mixed> $changes title, prompt, cadence, at, day, nth, run_at, in_minutes, timezone, active
+     * @param array<string, mixed> $changes title, prompt, kind (ask or report), cadence, at, day, nth, run_at, in_minutes, timezone, active
      * @return array<string, mixed>|string The task as changed, or why not
      */
     public function update(Scope $scope, int $routineId, array $changes): array|string
@@ -1340,7 +1347,20 @@ class Routines
             return 'There is no such task.';
         }
 
-        $set = [];
+        $set  = [];
+        $kind = (string) ($changes['kind'] ?? $found['kind']);
+        if ($kind !== $found['kind']) {
+            if (!in_array($kind, [self::ASK, self::REPORT], true) || $found['kind'] === self::REMINDER) {
+                return 'Only an ask becomes a report, or a report an ask.';
+            }
+            if ($kind === self::ASK && $found['owner'] !== self::OWNER_USER) {
+                return 'A shared report has readers: it cannot become one person\'s question.';
+            }
+            if (($why = $this->policy()->refusal($scope, $kind, true)) !== null) {
+                return $why;
+            }
+            $set['kind'] = $kind;
+        }
         foreach (['title' => 120, 'prompt' => Conversations::CHARS] as $field => $max) {
             if (isset($changes[$field]) && trim((string) $changes[$field]) !== '') {
                 $set[$field] = mb_substr(trim((string) $changes[$field]), 0, $max);
@@ -1383,8 +1403,8 @@ class Routines
         }
 
         $active = array_key_exists('active', $changes) ? (bool) $changes['active'] : $found['active'];
-        if ($active && !$found['active'] && $this->policy()->refusal($scope, $found['kind'], true) !== null) {
-            return (string) $this->policy()->refusal($scope, $found['kind'], true);
+        if ($active && !$found['active'] && $this->policy()->refusal($scope, $kind, true) !== null) {
+            return (string) $this->policy()->refusal($scope, $kind, true);
         }
         $next = self::nextFor($task, time());
         if ($active && $next === null) {
@@ -1551,6 +1571,19 @@ class Routines
     private static function linkable(string $link): string
     {
         return $link === '' || preg_match('#^([a-z][a-z0-9+.-]*:|/)#i', $link) === 1 ? $link : '/' . $link;
+    }
+
+    /**
+     * A conversation's address that opens at one of its messages: `m` keeps the run it is in
+     * unfolded, the fragment scrolls to it. The address unchanged without a message.
+     */
+    public static function toMessage(string $url, int $messageId): ?string
+    {
+        if ($messageId < 1) {
+            return null;
+        }
+
+        return $url . (str_contains($url, '?') ? '&' : '?') . 'm=' . $messageId . '#pf-chat-m' . $messageId;
     }
 
     /** Send a notification to a person, if they still exist. A seam for tests. */

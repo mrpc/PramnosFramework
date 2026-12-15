@@ -4,6 +4,7 @@ use_cases:
   - Sending an organisation a scheduled AI report its members subscribe to, by email too
   - Seeing what each scheduled AI task or report costs
   - Handing a leaving member's scheduled AI tasks to someone else
+  - Turning a scheduled question into a report, or a report back into a question
 ---
 
 # Scheduled tasks: questions, reminders, reports
@@ -25,6 +26,28 @@ $tasks->create($scope, ['kind' => 'reminder', 'title' => 'Invoice', 'prompt' => 
     'cadence' => 'once', 'in_minutes' => 60, 'conversation_id' => $asked]);
 $tasks->create($scope, ['title' => 'Board pack', 'prompt' => '…', 'cadence' => 'monthly_weekday', 'nth' => 2, 'day' => 2, 'at' => '09:00']);
 ```
+
+**Ask or report.** An ask is asked again *in the conversation it was asked in*, with what was said
+there ("send me this every day", "the table above, each Monday"), and its owner corrects it in the
+same place. A report stands on its own: a page for each run, which can be shared. The
+`schedule_task` tool describes the two this way, and tells the model to ask when it is not clear
+which one is wanted. `update($scope, $id, ['kind' => 'report', 'prompt' => …])` turns an ask into a
+report, and `['kind' => 'ask']` turns it back. A reminder is neither, and a shared report has
+readers, so it does not become one person's question.
+
+**How the conversation page draws the runs.** In an ask's conversation (`chat/chat.tpl.php`, every
+theme, by way of `Chat\Web\TaskRuns::marks()`):
+
+- The latest run is open, and so is what the person said between runs.
+- Older runs back to back are folded behind "Previous reports (N)", and each opens on its own.
+- `?m=` keeps its run unfolded, and the browser scrolls to it (`.pf-chat-message:target` in
+  `components.css`).
+- Under each run's answer, "Turn into a report" opens the page with that request already typed
+  in the composer (`?q=`). The model then rewrites the prompt and changes the kind.
+
+This changes only how the page looks: the model is sent the same turns as before. A report's own
+page goes the other way: its link opens the run as a conversation of the reader's
+(`continueRun()`).
 
 **Cadences:**
 
@@ -48,7 +71,7 @@ tasks has no end), the model has these tools:
 | Tool | What it does |
 |---|---|
 | `schedule_task` | A question asked again, or a reminder ("remind me in an hour about X": `cadence` `once`, `in_minutes` 60), linked to the conversation it was asked in, a first question's too, once that conversation exists (`Routines::linkMade()`). `kind` is required, and a call without it is refused: a model that left it out once turned a reminder into a question that cost a call |
-| `update_scheduled_task` | Change one by id: its words, time or cadence, or pause and resume it |
+| `update_scheduled_task` | Change one by id: its words, time or cadence, its `kind` (an ask into a report or back), or pause and resume it. A report is written without the conversation, so the tool's description asks for a prompt that stands on its own with the change |
 | `list_scheduled_tasks` | This person's tasks, with when each runs next and any that stopped and why |
 | `cancel_scheduled_task` | Delete one by id |
 | `task_runs` | Past runs of one of this person's own tasks or reports, newest first, each with its own answer — so "compare the latest report with last week's" is read straight from history rather than a file. `limit` caps how many, 5 by default, 20 at most. Refused for a routine that is not theirs |
@@ -105,7 +128,9 @@ After each run:
 
 - The run is recorded in `pramnos.ai_task_runs` and the owner is told.
 - A question tells the owner with `Chat\RoutineReady`, or the class `chat.routine_notification`
-  names, constructed with the title, whether it worked, why not, and the link.
+  names, constructed with the title, whether it worked, why not, and the link. The link of a run
+  that answered opens at that answer, not at the top of a conversation holding every run:
+  `Routines::toMessage()` adds `m=<message>` and the fragment `#pf-chat-m<message>`.
 - A report's reader whose subscription asks for email (`subscribe($userId, $id, email: true)`,
   "Receive it by email too" on the scheduled page, `email` on the chat API's subscribe, or asking
   for it in Ask) gets the report itself by email:

@@ -156,6 +156,47 @@ class ChatPageTest extends LlmTestCase
     }
 
     /**
+     * A scheduled question's conversation, in every theme: the older run folded behind "Previous
+     * reports (1)", the latest open, each message with an id a notice's link scrolls to, "Turn
+     * into a report" under each run's answer — and, opened at the older run (`?m=`), nothing
+     * folded; `?q=` leaves its question in the composer.
+     */
+    #[DataProvider('databases')]
+    public function testAScheduledQuestionsRunsAreFolded(string $type, string $host, int $port): void
+    {
+        // Arrange — two runs of "Sign-ups"
+        $this->connectDatabase($type, $host, $port);
+        $this->configure(['chat' => []]);
+        $stamp = \Pramnos\Llm\CallLog::instant(time());
+        $qb    = fn (string $t) => $this->db->queryBuilder()->table($t);
+        $qb('assist.chat_conversations')->insert(['organization_id' => null, 'userid' => 7, 'title' => 'Sign-ups', 'space' => 'chat', 'created_at' => $stamp, 'updated_at' => $stamp]);
+        $id = (int) $qb('assist.chat_conversations')->first()->fields['conversation_id'];
+        foreach (['Monday 7 December 2026', 'Tuesday 8 December 2026'] as $day) {
+            $qb('assist.chat_messages')->insert(['conversation_id' => $id, 'role' => 'user', 'content' => "Scheduled task \"Sign-ups\", run on {$day}: \n\nSign-ups by day", 'created_at' => $stamp, 'updated_at' => $stamp]);
+            $qb('assist.chat_messages')->insert(['conversation_id' => $id, 'role' => 'assistant', 'content' => 'Table of ' . $day, 'created_at' => $stamp, 'updated_at' => $stamp]);
+        }
+        $first = (int) $qb('assist.chat_messages')->where('conversation_id', $id)->orderBy('message_id')->first()->fields['message_id'];
+
+        foreach (self::THEMES as $theme) {
+            // Act
+            $_GET = ['c' => (string) $id];
+            \Pramnos\Http\Request::resetInstance();
+            $page = (string) $this->page(theme: $theme)->display();
+            $_GET = ['c' => (string) $id, 'm' => (string) ($first + 1), 'q' => 'Make it a report'];
+            \Pramnos\Http\Request::resetInstance();
+            $opened = (string) $this->page(theme: $theme)->display();
+
+            // Assert
+            $this->assertStringContainsString('<summary>Previous reports (1)</summary><details class="pf-chat-run" style="margin:8px 0 8px 1rem"><summary>Monday 7 December 2026</summary>', $page, $theme);
+            $this->assertSame(1, substr_count($page, 'class="pf-chat-runs"'), $theme . ': the latest is not folded');
+            $this->assertStringContainsString('id="pf-chat-m' . ($first + 3) . '"', $page, $theme . ': a message a link scrolls to');
+            $this->assertSame(2, substr_count($page, '>Turn into a report</a>'), $theme . ': under each run\'s answer');
+            $this->assertStringNotContainsString('pf-chat-runs', $opened, $theme . ': the run opened at is not folded');
+            $this->assertStringContainsString('>Make it a report</textarea>', $opened, $theme . ': the question left in the composer');
+        }
+    }
+
+    /**
      * The mic button, the per-answer 🔊, data-pf-chat-voice and the two voice scripts are drawn
      * only when llm.voice is on — off by default, so an existing page is unaffected.
      */

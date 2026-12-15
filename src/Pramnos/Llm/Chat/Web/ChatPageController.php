@@ -74,6 +74,10 @@ class ChatPageController extends Controller
         $view->conversations = $chat->list();
         $view->conversation  = $open > 0 ? $chat->find($open) : null;
         $view->ask           = $ask;
+        // `?m=`: the message to open at — a scheduled run's, whose run then stays unfolded;
+        // `?q=`: a question left in the composer, such as "Turn into a report".
+        $view->target        = (int) $request->get('m', 0, 'get', 'int');
+        $view->prefill       = mb_substr((string) $request->get('q', '', 'get'), 0, 2000);
         $view->memories      = $chat->memory()?->all() ?? [];
         // The servers the person connected themselves, where the application offers it.
         $view->connections   = \Pramnos\Llm\Mcp\Connections::on() ? (new \Pramnos\Llm\Mcp\Connections($scope))->all() : null;

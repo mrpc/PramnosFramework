@@ -479,6 +479,73 @@ class TasksTest extends LlmTestCase
     }
 
     /**
+     * A run of a scheduled question tells its owner with a link to that run's answer, not to the
+     * top of a conversation holding every run so far: `m` names the message, the fragment scrolls
+     * to it. A run that failed has no answer to open, and links to the conversation as before.
+     */
+    #[DataProvider('databases')]
+    public function testAnAsksNoticeOpensAtItsRun(string $type, string $host, int $port): void
+    {
+        // Arrange — one run that answers, then one the provider refuses
+        $this->connectDatabase($type, $host, $port);
+        $this->configure(['chat' => ['routine_notification' => CapturedNotice::class]]);
+        $this->answer([[200, self::says('All quiet.')], [500, ['error' => ['message' => 'down']]]]);
+        $tasks = $this->tasks();
+        $scope = new Scope(7, null);
+        $made  = $tasks->create($scope, ['kind' => 'ask', 'title' => 'Morning', 'prompt' => 'Anything new?', 'cadence' => 'daily', 'at' => '08:00']);
+        $this->due($made['routine_id']);
+
+        // Act
+        $tasks->runDue(time());
+        $answerId = (int) $this->db->queryBuilder()->table('assist.chat_messages')->where('role', 'assistant')
+            ->orderBy('message_id', 'desc')->first()->fields['message_id'];
+        $this->due($made['routine_id']);
+        $tasks->runDue(time());
+
+        // Assert — the answered run's message, by query and by fragment
+        $conversationId = (int) $tasks->byId($made['routine_id'])['conversation_id'];
+        $this->assertStringEndsWith('?c=' . $conversationId . '&m=' . $answerId . '#pf-chat-m' . $answerId, $tasks->delivered[0][1]->link);
+        // The failure: nothing to open at, so the conversation itself.
+        $this->assertStringEndsWith('?c=' . $conversationId, $tasks->delivered[1][1]->link);
+    }
+
+    /**
+     * An ask becomes a report and a report an ask, by a change like any other — what the model
+     * does when asked to "make this a report". A reminder is neither; a shared report has readers
+     * and does not become one person's question; an unknown kind is refused; a plan that does not
+     * allow the new kind refuses it.
+     */
+    #[DataProvider('databases')]
+    public function testAnAskAndAReportTurnIntoEachOther(string $type, string $host, int $port): void
+    {
+        // Arrange
+        $this->connectDatabase($type, $host, $port);
+        $tasks    = $this->tasks();
+        $scope    = new Scope(7, null);
+        $ask      = $tasks->create($scope, ['kind' => 'ask', 'title' => 'Morning', 'prompt' => 'The table above', 'cadence' => 'daily', 'at' => '08:00']);
+        $reminder = $tasks->create($scope, ['kind' => 'reminder', 'title' => 'Call', 'prompt' => 'Call Maria', 'cadence' => 'daily', 'at' => '09:00']);
+        $shared   = $tasks->create($scope, ['kind' => 'report', 'title' => 'Week', 'prompt' => 'The week', 'cadence' => 'weekly', 'at' => '08:00', 'day' => 1]);
+        $this->db->queryBuilder()->table('pramnos.ai_routines')->where('routine_id', $shared['routine_id'])->update(['owner' => 'organization']);
+        $tools    = $tasks->toolsFor($scope, 'UTC', null);
+
+        // Act — through the model's tool, with the prompt made to stand on its own
+        $said    = $tools['update_scheduled_task']['run'](['routine_id' => $ask['routine_id'], 'kind' => 'report', 'prompt' => 'Sign-ups by day, the last 7 days, as a table']);
+        $report  = $tasks->find($scope, $ask['routine_id']);
+        $back    = $tasks->update($scope, $ask['routine_id'], ['kind' => 'ask']);
+
+        // Assert
+        $this->assertStringStartsWith('Task ' . $ask['routine_id'] . ' changed.', $said);
+        $this->assertSame(['report', 'Sign-ups by day, the last 7 days, as a table', true], [$report['kind'], $report['prompt'], $report['active']]);
+        $this->assertSame('ask', $back['kind'], 'and back to a question');
+        $this->assertSame('Only an ask becomes a report, or a report an ask.', $tasks->update($scope, $reminder['routine_id'], ['kind' => 'report']));
+        $this->assertSame('Only an ask becomes a report, or a report an ask.', $tasks->update($scope, $ask['routine_id'], ['kind' => 'reminder']));
+        $this->assertSame('A shared report has readers: it cannot become one person\'s question.', $tasks->update($scope, $shared['routine_id'], ['kind' => 'ask']));
+        $this->assertSame('Not on this plan.', $this->tasks(new NoRoutines())->update($scope, $ask['routine_id'], ['kind' => 'report']));
+        $this->assertSame('ask', $tasks->find($scope, $ask['routine_id'])['kind'], 'a refusal changes nothing');
+        $this->assertArrayHasKey('kind', $tools['update_scheduled_task']['parameters']['properties'], 'the model is offered it');
+    }
+
+    /**
      * A reminder's notification: in the person's notifications always, as a push where they have
      * a browser subscribed; the push carries the words, cut to a title, the rest as its body.
      */
