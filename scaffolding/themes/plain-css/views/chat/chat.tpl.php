@@ -120,11 +120,14 @@ $voiceOn = (bool) \Pramnos\Llm\Llm::config('voice', false);
 $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversation', false); @endphp
 @if ($waiting)<noscript><meta http-equiv="refresh" content="4"></noscript>@endif
 <div class="pf-chat{!! $empty ? ' pf-chat-empty' : '' !!} px-4 py-6"{!! $accent !== '' ? ' style="--pf-chat-accent:' . $e($accent) . '"' : '' !!} data-commands="{{ json_encode($commands, JSON_UNESCAPED_UNICODE) }}"{!! (string) ($this->peopleUrl ?? '') !== '' ? ' data-pf-people-url="' . $e($this->peopleUrl) . '"' : '' !!} data-pf-chat data-page="{{ $u['page'] }}" data-asked="{{ $u['asked'] }}"{!! $sayAttr !!} data-waiting-lines="{{ json_encode($lines, JSON_UNESCAPED_UNICODE) }}" data-question-class="{{ $c['question'] }}"{!! $voiceOn ? ' data-pf-chat-voice' : '' !!}{!! $voiceConversation ? ' data-pf-chat-voice-conversation' : '' !!}{!! $voiceOn && $u['voicereply'] !== '' ? ' data-pf-chat-voice-reply-url="' . $e($u['voicereply']) . '"' : '' !!}{!! $voiceOn && \Pramnos\Llm\Speech\Speech::pronunciations() !== [] ? ' data-pf-chat-pronounce="' . $e(json_encode(\Pramnos\Llm\Speech\Speech::pronunciations(), JSON_UNESCAPED_UNICODE)) . '"' : '' !!}{!! $voiceOn && $u['speak'] !== '' ? ' data-pf-chat-speak-server="' . $e($u['speak']) . '" data-pf-chat-csrf="' . $e(\Pramnos\Http\Session::getInstance()->getCsrfToken()) . '"' : '' !!}>
-    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
-        <nav class="{!! $c['card'] !!}" style="flex:0 0 240px;padding:12px" aria-label="{{ t('Conversations') }}">
+    <div class="pf-chat-layout" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+        <nav class="pf-chat-nav {!! $c['card'] !!}" style="flex:0 0 240px;padding:12px" aria-label="{{ t('Conversations') }}">
             <a href="{{ $u['page'] }}" class="{!! $c['btn'] !!}">{{ t('New conversation') }}</a>
             @if ($u['scheduled'] !== '')<a href="{{ $u['scheduled'] }}" class="{!! $c['btnGhost'] !!}">{{ t('Scheduled') }}</a>@endif
-            <ul style="list-style:none;padding:0;margin:12px 0 0">
+            {{-- Open; on a narrow screen pf-chat.js closes it, so the conversation and its composer are not under the whole list. --}}
+            <details class="pf-chat-list" data-pf-chat-list open>
+            <summary style="margin-top:12px;cursor:pointer">{{ sprintf(t('Conversations (%d)'), count($list)) }}</summary>
+            <ul style="list-style:none;padding:0;margin:8px 0 0">
                 @if ($list === [])
                     <li class="{!! $c['muted'] !!}">{{ t('Nothing asked yet.') }}</li>
                 @endif
@@ -138,6 +141,7 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
                     </li>
                 @endforeach
             </ul>
+            </details>
             @if ($u['shared'] !== ''){!! \Pramnos\Llm\Chat\Web\ShareView::withMe(is_array($this->sharedWithMe ?? null) ? $this->sharedWithMe : [], $u['shared'], $c) !!}@endif
         </nav>
 
@@ -304,7 +308,7 @@ $voiceConversation = $voiceOn && (bool) \Pramnos\Llm\Llm::config('voice_conversa
             @endif
         </main>
 
-        <aside class="{!! $c['card'] !!}" style="flex:0 0 260px;padding:12px">
+        <aside class="pf-chat-aside {!! $c['card'] !!}" style="flex:0 0 260px;padding:12px">
 
             <details data-pf-chat-memory>
 

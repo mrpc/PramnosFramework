@@ -2214,6 +2214,14 @@ a.pf-person:hover { background: var(--pf-subtle); }
 .pf-chat-message:target { outline: 2px solid var(--pf-chat-accent); outline-offset: 6px; border-radius: .75rem; scroll-margin-top: 5rem; }
 .pf-chat .pf-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .pf-chat-main { position: relative; display: flex; flex-direction: column; min-height: 70vh; }
+/* A narrow screen: one column, each part as wide as the screen, the list of conversations closed
+   (pf-chat.js) under "New conversation"; the composer leaves the corner to the chat dock's button
+   where the page has one (`data-pf-chat-docked`, set by pf-chat.js). */
+@media (max-width: 767.98px) {
+    .pf-chat-layout > .pf-chat-nav, .pf-chat-layout > .pf-chat-main, .pf-chat-layout > .pf-chat-aside { flex: 1 1 100% !important; }
+    .pf-chat-main { min-height: 0; }
+    [data-pf-chat-docked] .pf-chat-composer { margin-right: 4.5rem; }
+}
 /* The page's own tools (⚙) in the column's top corner, their menu opening towards the edge.
    12px, not 0: the nav/aside columns beside it pad their own content by the same 12px, and
    main's own box shares their top edge (the row is align-items:flex-start) — 0 sat flush

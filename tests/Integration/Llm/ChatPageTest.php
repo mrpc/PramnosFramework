@@ -143,6 +143,12 @@ class ChatPageTest extends LlmTestCase
             $this->assertStringContainsString('pf-chat-answer', $page, $theme . ': the answer gets its own typography reset');
             $this->assertStringContainsString('pf-chat-card', $page, $theme . ': the side panels are styled from the token-bridge');
             $this->assertStringContainsString('pf-chat-btn-ghost', $page, $theme . ': a ghost button (Copy/Listen/Delete)');
+            // A narrow screen: the parts named for components.css, the list in a details pf-chat.js closes.
+            $this->assertStringContainsString('class="pf-chat-layout"', $page, $theme);
+            $this->assertStringContainsString('class="pf-chat-nav ', $page, $theme);
+            $this->assertStringContainsString('class="pf-chat-aside ', $page, $theme);
+            $this->assertStringContainsString('<details class="pf-chat-list" data-pf-chat-list open>', $page, $theme);
+            $this->assertMatchesRegularExpression('#<summary[^>]*>Conversations \(\d+\)</summary>#', $page, $theme);
         }
 
         // A new conversation: the examples, each filling the box from its attribute

@@ -266,6 +266,14 @@ the page. An existing project picks the styles up with `./pramnos project:resync
 script with `--js`. Its `views/chat/` are its own copies: compare them with the theme's, because
 the composer, the greeting and the `/` menu need the new markup.
 
+**On a narrow screen** (under 768px) the conversations, the conversation and the panel each take
+the screen's full width, one under another. The list of conversations sits in a `<details>`
+(`data-pf-chat-list`), headed "Conversations (N)", under "New conversation", which stays visible.
+The page draws the list open, so it works without script, and `pf-chat.js` closes it on a narrow
+screen. That way the conversation and its composer are not pushed below the whole list. Where the
+page has the chat dock, `pf-chat.js` sets `data-pf-chat-docked`, and the composer leaves the dock's
+button its corner.
+
 ### The scheduled page
 
 `/chat/scheduled` (`ChatPageController::scheduled()`, linked from the conversations page, with a

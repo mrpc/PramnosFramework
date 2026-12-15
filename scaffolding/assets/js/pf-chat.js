@@ -17,6 +17,8 @@
  *   data-pf-chat-waiting="id"    — a question already waiting when the page was drawn
  *   data-pf-chat-suggestion="…"  — an example question: a click puts it in the box
  *   data-pf-chat-time            — a <time datetime="…Z">, shown in the reader's zone
+ *   data-pf-chat-list            — the <details> of conversations, closed on a narrow screen
+ *   data-pf-chat-docked          — set on the page where the chat dock is, for the composer to leave it room
  *   data-pf-chat-copy="…"        — copies the answer's Markdown, not its HTML; and over each
  *                                  table in an answer, a button copying it as tab-separated
  *                                  rows, which a spreadsheet pastes as cells
@@ -612,6 +614,26 @@
             return at.toDateString() === new Date(Date.now()).toDateString()
                 ? words('today', 'today') + ' ' + time
                 : at.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + time;
+        }
+
+        // A narrow screen: the list of conversations closed, so the open one and its composer
+        // come first rather than under the whole list (the page draws it open, for no script).
+        var list = root.querySelector('[data-pf-chat-list]');
+        if (list && window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches) {
+            list.open = false;
+        }
+
+        // The chat dock's button sits in the corner the composer reaches on a narrow screen:
+        // say it is there, for components.css to leave it room — now, and once the page has
+        // loaded, for a dock drawn after this script.
+        var docked = function () {
+            if (document.querySelector('[data-pf-conversations-dock]')) {
+                root.setAttribute('data-pf-chat-docked', '');
+            }
+        };
+        docked();
+        if (window.addEventListener) {
+            window.addEventListener('load', docked);
         }
 
         Array.prototype.forEach.call(root.querySelectorAll('[data-pf-chat-time]'), function (stamp) {

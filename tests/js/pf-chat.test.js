@@ -126,7 +126,7 @@ const file = (name, size = 10, type = 'text/plain') => ({ name, size, type });
  *
  * @param {{waiting?: string, answers: Array<object|string|Error>, attributes?: object, parser?: boolean, now?: () => number}} options
  */
-function run({ waiting, answers, attributes = {}, parser = true, now = () => 0, examples = [], before = [], clipboard = null, pfChat = undefined, states = null, pageClass = '', pfVoice = undefined, mic = false, speak = null, sanitizer = undefined, model = false, clipboardItem = undefined }) {
+function run({ waiting, answers, attributes = {}, parser = true, now = () => 0, examples = [], before = [], clipboard = null, pfChat = undefined, states = null, pageClass = '', pfVoice = undefined, mic = false, speak = null, sanitizer = undefined, model = false, clipboardItem = undefined, narrow = undefined, dock = null }) {
     const page = element('div', { 'data-pf-chat': '', 'data-asked': '/chat/asked/', 'data-question-class': 'bubble', ...attributes });
     page.className = pageClass;
     examples.forEach((text) => page.appendChild(element('button', { type: 'button', 'data-pf-chat-suggestion': text })));
@@ -171,6 +171,9 @@ function run({ waiting, answers, attributes = {}, parser = true, now = () => 0, 
         clearTimeout: () => {},
         history: { replaceState: (s, t, url) => replaced.push(url) },
     };
+    if (narrow !== undefined) {
+        window.matchMedia = (query) => ({ matches: narrow && query === '(max-width: 767.98px)' });
+    }
     if (states) {
         window.pfAssistant = { state: (state) => states.push(state) };
         window.clearTimeout = () => {};
@@ -186,7 +189,7 @@ function run({ waiting, answers, attributes = {}, parser = true, now = () => 0, 
         Date: class extends Date { static now() { return now(); } },
         Math,
         JSON,
-        document: { querySelector: (s) => (s === '[data-pf-chat]' ? page : null), createElement: (t) => element(t), createElementNS: (ns, t) => element(t) },
+        document: { querySelector: (s) => (s === '[data-pf-chat]' ? page : (s === '[data-pf-conversations-dock]' ? dock : null)), createElement: (t) => element(t), createElementNS: (ns, t) => element(t) },
         FormData: function FormData(f) { this.form = f; this.fields = []; this.append = (k, v, n) => { sent.push(n); this.fields.push([k, v]); }; this.delete = () => {}; },
         fetch: (url, init = {}) => {
             requests.push({ url, method: init.method || 'GET', body: init.body, headers: init.headers });
@@ -741,6 +744,32 @@ test('an example question fills the box, ready to send or to change first', () =
     assert.equal(ui.box.value, 'What failed in the queue?');
     assert.equal(ui.box.focused, true, 'the cursor is in the box');
     assert.equal(ui.requests.length, 0, 'nothing is sent until asked');
+});
+
+test('on a narrow screen the list of conversations is closed, on a wide one it stays open', () => {
+    // Arrange — the page draws it open, for a browser without script
+    const onPhone = element('details', { 'data-pf-chat-list': '' });
+    const onDesk = element('details', { 'data-pf-chat-list': '' });
+    onPhone.open = true;
+    onDesk.open = true;
+
+    // Act
+    run({ answers: [], narrow: true, before: [onPhone] });
+    run({ answers: [], narrow: false, before: [onDesk] });
+
+    // Assert — the conversation and its composer come first on a phone
+    assert.equal(onPhone.open, false);
+    assert.equal(onDesk.open, true);
+});
+
+test('where the chat dock is, the page says so for the composer to leave its corner', () => {
+    // Act
+    const withDock = run({ answers: [], dock: element('div', { 'data-pf-conversations-dock': '' }) });
+    const without = run({ answers: [] });
+
+    // Assert
+    assert.ok('data-pf-chat-docked' in withDock.page.attributes);
+    assert.ok(!('data-pf-chat-docked' in without.page.attributes), 'no dock, no room kept');
 });
 
 test('a message\'s time is the reader\'s: today with the time, another day with the date', () => {

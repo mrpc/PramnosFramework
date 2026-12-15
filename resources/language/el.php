@@ -1497,6 +1497,7 @@ return [
     'You do not have access to that screen.' => 'Δεν έχετε πρόσβαση σε αυτή την οθόνη.',
     'That request could not be verified, so nothing was changed. Try again from the page.' => 'Το αίτημα δεν επαληθεύτηκε, οπότε δεν άλλαξε τίποτα. Δοκιμάστε ξανά από τη σελίδα.',
     'Conversations' => 'Συζητήσεις',
+    'Conversations (%d)' => 'Συζητήσεις (%d)',
     'Search' => 'Αναζήτηση',
     'Start a conversation, or join a channel.' => 'Ξεκίνα μια συζήτηση ή μπες σε ένα κανάλι.',
     'New conversation' => 'Νέα συζήτηση',
