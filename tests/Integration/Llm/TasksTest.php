@@ -511,20 +511,19 @@ class TasksTest extends LlmTestCase
     }
 
     /**
-     * FW-631: a scheduled run whose numbers its tools still do not bear out after it was asked
-     * again is not passed off as an ordinary answer — nobody reads it as it is written. The answer
-     * says so at the top, in the reader's language, in place of the line under it, and its owner
-     * is told the run is not reliable, with the numbers. The same for an ask and for a report —
-     * even a report that tells only when something changed, and judged nothing did: its owner
-     * is told all the same.
+     * FW-631, FW-632: a scheduled run whose numbers its tools still do not bear out after it was
+     * asked again does not keep them — nobody reads it as it is written. The sentence that says
+     * one is left out, the line under the answer too, and no warning takes their place; its owner
+     * is told what was left out. The same for an ask and for a report — even a report that tells
+     * only when something changed, and judged nothing did: its owner is told all the same.
      */
     #[DataProvider('databases')]
-    public function testAScheduledRunWithUntracedNumbersSaysItIsNotReliable(string $type, string $host, int $port): void
+    public function testAScheduledRunLeavesOutNumbersItsToolsDidNotReturn(string $type, string $host, int $port): void
     {
-        // Arrange — a numeric sales tool that returns 43; a model that says 55, twice, per run
+        // Arrange — a numeric sales tool that returns 43; a model that adds 55 new ones, twice, per run
         $this->connectDatabase($type, $host, $port);
         $this->configure(['chat' => ['routine_notification' => CapturedNotice::class]]);
-        $invented = [[200, self::says('Yesterday: 55 bookings.')], [200, self::says('Yesterday: 55 bookings.')]];
+        $invented = [[200, self::says('Yesterday: 43 bookings. Of them 55 new.')], [200, self::says('Yesterday: 43 bookings. Of them 55 new.')]];
         $this->answer([[200, self::calls([['sales', []]])], ...$invented,
             [200, self::calls([['sales', []], ['report_relevance', ['relevant' => false]]])], ...$invented]);
         $assistant = new class extends BaseAssistant {
@@ -539,7 +538,6 @@ class TasksTest extends LlmTestCase
         $scope  = new Scope(7, null);
         $ask    = $tasks->create($scope, ['kind' => 'ask', 'title' => 'Payments', 'prompt' => 'Yesterday?', 'cadence' => 'daily', 'at' => '08:00']);
         $report = $tasks->create($scope, ['kind' => 'report', 'title' => 'Sales', 'prompt' => 'Yesterday?', 'cadence' => 'daily', 'at' => '08:00', 'notify' => 'relevant']);
-        $warning = '> ⚠️ Not reliable: these numbers are not in what the tools returned: 55. Check them before relying on this run.';
 
         // Act — the ask, then the report
         $this->due($ask['routine_id']);
@@ -547,13 +545,13 @@ class TasksTest extends LlmTestCase
         $this->due($report['routine_id']);
         $tasks->runDue(time());
 
-        // Assert — the ask's stored answer: the warning first, the line under it gone
+        // Assert — the ask's stored answer: the sentence with 55 left out, and the line under it
         $said = (string) $this->db->queryBuilder()->table('assist.chat_messages')->where('role', 'assistant')
             ->orderBy('message_id', 'desc')->first()->fields['content'];
-        $this->assertSame($warning . "\n\nYesterday: 55 bookings.", $said);
+        $this->assertSame('Yesterday: 43 bookings.', $said);
         // The report's run, the same.
-        $this->assertSame($warning . "\n\nYesterday: 55 bookings.", $tasks->runs($report['routine_id'])[0]['content']);
-        // Its owner told of each: it worked, and these are the numbers not to rely on.
+        $this->assertSame('Yesterday: 43 bookings.', $tasks->runs($report['routine_id'])[0]['content']);
+        // Its owner told of each: it worked, and these are the numbers left out.
         $this->assertSame([[7, true, '55'], [7, true, '55']], array_map(static fn (array $d): array => [$d[0], $d[1]->ok, $d[1]->why], $tasks->delivered));
     }
 

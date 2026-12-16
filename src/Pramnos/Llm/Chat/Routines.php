@@ -581,8 +581,8 @@ class Routines
             $audience = !$ok ? [$scope->userId] : ($routine['notify'] === 'relevant' && ($answer['relevant'] ?? null) === false ? [] : $audience);
         }
 
-        // FW-631: a run whose numbers its tools do not bear out reaches its owner as not reliable,
-        // even where nobody else is told — nobody read it as it was written.
+        // A run that left out numbers its tools did not bear out (FW-631, FW-632) tells its owner
+        // which, even where nobody else is told — nobody read it as it was written.
         $doubt = $ok ? implode(', ', array_map('strval', (array) ($answer['untraced'] ?? []))) : '';
         if ($doubt !== '' && !in_array($scope->userId, $audience, true)) {
             $audience[] = $scope->userId;

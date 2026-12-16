@@ -46,6 +46,16 @@ final class Figures
     /** A number as written: 1.234,5 or 1,234.5 or 41; not part of a word (Q3, 3rd). */
     private const NUMBER = '~(?<![\p{L}\d.,])\d+(?:[.,]\d+)*(?![\p{L}\d])(\s*%)?~u';
 
+    /**
+     * Days and months, in the languages the framework speaks: capitalized, and never a name a tool
+     * returned ({@see stemMatches()} takes their other endings: Τρίτης, Δεκεμβρίου).
+     */
+    private const CALENDAR = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+        'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December',
+        'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο', 'Κυριακή',
+        'Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Μαΐου', 'Ιούνιος', 'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος',
+        'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'];
+
     /** A list's own numbering, at the start of a line: "1. ", "2) ". */
     private const NUMBERING = '~^\s*\d+[.)]\s~mu';
 
@@ -109,9 +119,29 @@ final class Figures
         $out  = $fenced;
         [$text, $tableListed] = self::tableListsUntraced($text, $known, $said);
         array_push($out, ...$tableListed);
-        foreach (self::numbers($text) as [$readings, $written, $percent]) {
+        // FW-632: what the answer itself traced is a source too — a difference, a sum or a
+        // percentage of two of its own traced numbers, and a table's total of the rows above it.
+        // Checked against these rather than every pair of every result, which past PAIRS figures
+        // (a report that read forty times) is not checked at all.
+        $anchors = [];
+        $pending = [];
+        foreach (self::numbers($text) as $number) {
+            [$readings, $written, $percent] = $number;
             foreach ($readings as [$value, $decimals]) {
                 if (self::isYear($written) || self::near($value, $decimals, $said) || self::traced($value, $decimals, $percent, $known)) {
+                    if (!$percent) {
+                        $anchors[] = $value;
+                    }
+                    continue 2;
+                }
+            }
+            $pending[] = $number;
+        }
+        $totals  = self::columnTotals($text);
+        $anchors = array_values(array_unique($anchors, SORT_REGULAR));
+        foreach ($pending as [$readings, $written, $percent]) {
+            foreach ($readings as [$value, $decimals]) {
+                if (self::near($value, $decimals, $totals) || self::traced($value, $decimals, $percent, $anchors)) {
                     continue 2;
                 }
             }
@@ -135,12 +165,14 @@ final class Figures
             // read as ONE "sentence", sweeping header words ("Περιοχή", "Κατάσταση")
             // into whatever data row's traced number gated the check, and flagging
             // them as fabricated names — reproduced in production.
-            foreach (preg_split('~\n+|(?<=[.!?])\s+~u', $text) ?: [$text] as $sentence) {
+            // A table's cell is a sentence of its own: its first word a label ("Γονείς", "Σύνολο"),
+            // not a name the tools were meant to have returned (FW-632).
+            foreach (preg_split('~\n+|\|+|(?<=[.!?])\s+~u', $text) ?: [$text] as $sentence) {
                 if (!self::sentenceTracesANumber($sentence, $known, $said)) {
                     continue;
                 }
                 foreach (self::properNouns($sentence, excludeSentenceStart: true) as $name) {
-                    if (!in_array($name, $askedNames, true) && !self::stemMatches($name, $knownStrings)) {
+                    if (!in_array($name, $askedNames, true) && !self::stemMatches($name, $knownStrings) && !self::stemMatches($name, self::CALENDAR)) {
                         $out[] = $name;
                     }
                 }
@@ -148,6 +180,35 @@ final class Figures
         }
 
         return array_values(array_unique($out));
+    }
+
+    /**
+     * A text without what says these numbers: each table row, or each sentence, that holds one
+     * of them as written — "23" is not "23,39" — and a line left with nothing in it. For an answer
+     * nobody reads as it is written (a scheduled run): a number no tool bore out is not kept.
+     *
+     * @param list<string> $numbers As {@see untraced()} answers them
+     */
+    public static function without(string $text, array $numbers): string
+    {
+        $numbers = array_values(array_filter($numbers, static fn (string $one): bool => preg_match('~\d~', $one) === 1));
+        if ($numbers === []) {
+            return $text;
+        }
+        $says = '~(?<![\p{L}\d.,])(?:' . implode('|', array_map(static fn (string $n): string => preg_quote($n, '~'), $numbers)) . ')(?!\d|[.,]\d)~u';
+        $kept = [];
+        foreach (explode("\n", $text) as $line) {
+            if (preg_match($says, $line) !== 1) {
+                $kept[] = $line;
+            } elseif (preg_match(self::TABLE_ROW, $line) !== 1) {
+                $sentences = array_filter(preg_split('~(?<=[.!?;])\s+~u', $line) ?: [], static fn (string $s): bool => preg_match($says, $s) !== 1);
+                if (trim(implode(' ', $sentences)) !== '') {
+                    $kept[] = implode(' ', $sentences);
+                }
+            }
+        }
+
+        return trim((string) preg_replace("~\n{3,}~", "\n\n", implode("\n", $kept)));
     }
 
     /**
@@ -229,6 +290,37 @@ final class Figures
         }, $text);
 
         return [$text, $out];
+    }
+
+    /**
+     * Each markdown table's running totals, by column: the sum of two or more numbers above a cell
+     * in its column — a "Total" row the answer added up itself from its own rows.
+     *
+     * @return list<float>
+     */
+    private static function columnTotals(string $text): array
+    {
+        $totals = [];
+        $above  = [];
+        foreach (preg_split('~\n~u', $text) ?: [] as $line) {
+            if (preg_match(self::TABLE_ROW, $line, $row) !== 1) {
+                // Not a row: the table, if any, ended.
+                $above = [];
+                continue;
+            }
+            foreach (explode('|', $row[1]) as $at => $cell) {
+                $found = self::numbers($cell);
+                if ($found === []) {
+                    continue;
+                }
+                if (count($above[$at] ?? []) > 1) {
+                    $totals[] = array_sum($above[$at]);
+                }
+                $above[$at][] = $found[0][0][0][0];
+            }
+        }
+
+        return $totals;
     }
 
     /**
@@ -494,8 +586,10 @@ final class Figures
         $out = [];
         foreach (preg_split('~\n+|(?<=[.!?])\s+~u', $text) ?: [$text] as $sentence) {
             foreach ($rowGroups as $columns) {
-                $sums      = array_map(self::subsetSums(...), $columns);
-                $reference = null;
+                $sums  = array_map(self::subsetSums(...), $columns);
+                // The figures said together, by column: a column said again starts the next
+                // group — "parents 18 / €667,10, professionals 25 / €506,00" is two (FW-632).
+                $group = [];
                 foreach (self::numbers($sentence) as [$readings, $written, $percent]) {
                     if ($percent || self::isYear($written)) {
                         continue;
@@ -506,11 +600,13 @@ final class Figures
                             if (count($masks) !== 1) {
                                 continue;
                             }
-                            if ($reference === null) {
-                                $reference = [$column, $masks[0]];
-                            } elseif ($reference[0] !== $column && $reference[1] !== $masks[0]) {
+                            if (isset($group[$column])) {
+                                $group = [];
+                            }
+                            if ($group !== [] && !in_array($masks[0], $group, true)) {
                                 $out[] = trim($written);
                             }
+                            $group[$column] = $masks[0];
                         }
                     }
                 }
@@ -564,7 +660,8 @@ final class Figures
     private static function properNouns(string $text, bool $excludeSentenceStart = false): array
     {
         preg_match_all(self::PROPER_NOUN, $text, $found, PREG_OFFSET_CAPTURE);
-        $leadingOffset = strlen($text) - strlen(ltrim($text));
+        // The first word, after any markdown around it ("**Χθες", "- **Επιστροφές", "(Πέρσι").
+        $leadingOffset = preg_match('~\p{L}~u', $text, $first, PREG_OFFSET_CAPTURE) === 1 ? $first[0][1] : 0;
         $out = [];
         foreach ($found[0] as [$word, $offset]) {
             if ($excludeSentenceStart && $offset === $leadingOffset) {

@@ -1007,6 +1007,39 @@ class ClientTest extends LlmTestCase
     }
 
     /**
+     * FW-632: once an answer's numbers are held to what its tools returned, every tool of the
+     * answer is a source — a query the model ran beside the numeric report among them — not the
+     * numeric ones alone. And a word the check doubted is told to the model once, but never
+     * listed to the reader as a number that was not found.
+     */
+    public function testEveryToolOfTheAnswerIsASourceAndOnlyNumbersAreNamedUnderIt(): void
+    {
+        // Arrange — a numeric report and a plain query; then a name nobody returned, twice
+        $this->answer([
+            [200, self::calls([['report', []], ['sql', []]])],
+            [200, self::says('Report 43, query 23,39.')],
+            [200, self::calls([['report', []]])],
+            [200, self::says('In Βέροια 43 bookings.')],
+            [200, self::says('In Βέροια 43 bookings.')],
+        ]);
+        $tools = [
+            'report' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (): string => '{"rows":[{"area":"Athens","count":43}]}'],
+            'sql'    => ['description' => '', 'parameters' => [], 'run' => static fn (): string => '[{"net":23.39}]'],
+        ];
+
+        // Act
+        $sourced = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'Yesterday?']], $tools, 4);
+        $named   = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'Yesterday?']], $tools, 4);
+
+        // Assert
+        $this->assertSame('Report 43, query 23,39.', $sourced['reply'], 'the query\'s figure is traced: no correction');
+        $this->assertArrayNotHasKey('figures', $sourced);
+        $this->assertSame(sprintf(Client::FIGURES, 'Βέροια'), end($this->sent[4]['body']['messages'])['content'], 'the doubted name, told once');
+        $this->assertSame('In Βέροια 43 bookings.', $named['reply'], 'but not listed under the answer');
+        $this->assertSame('corrected', $named['figures']);
+    }
+
+    /**
      * FW-570: a tool called once does not always cover the question — two things asked together,
      * with only one's figures returned. The model is told it may call a tool again for what the
      * first one did not return, not only to recompute from what it already has.

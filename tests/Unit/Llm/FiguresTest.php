@@ -270,6 +270,94 @@ class FiguresTest extends TestCase
     }
 
     /**
+     * FW-632: one sentence listing several categories, each with its count and its amount
+     * ("parents 18 / €667,10, professionals 25 / €506,00"), is several pairs, not one. A column
+     * said again starts the next pair, so the professionals' amount is held to their own count and
+     * not to the parents' — while a count and an amount of different rows said together are
+     * still named, as FW-571 has it.
+     */
+    public function testASentenceListingSeveralCategoriesHoldsEachPairToItsOwnRow(): void
+    {
+        // Arrange — three rows by customer, each a count, an amount, and the amount without VAT
+        $report = '[{"type":"parents","count":18,"revenue":667.10,"net":537.98},{"type":"pros","count":25,"revenue":506,"net":408.06},'
+            . '{"type":"firms","count":3,"revenue":641,"net":516.94}]';
+        $listed = 'Χθες: γονείς 18 πληρωμές / €667,10 (€537,98 χωρίς ΦΠΑ), επαγγελματίες 25 / €506,00 (€408,06), εταιρείες 3 / €641,00.';
+        $mixed  = 'Χθες: επαγγελματίες 25 / €667,10.';
+
+        // Act
+        $clean = Figures::untraced($listed, [$report]);
+        $named = Figures::untraced($mixed, [$report]);
+
+        // Assert
+        $this->assertSame([], $clean, 'each category\'s count and amounts are the same row');
+        $this->assertSame(['667,10'], $named, 'the professionals\' count beside the parents\' amount');
+    }
+
+    /**
+     * FW-632: what the answer worked out from its own traced numbers is traced too — a difference
+     * and a percentage of two of them, and a table's total row of the rows above it — even where a
+     * report read so much that every pair of every result is past checking (PAIRS). A number
+     * that follows from nothing is still named.
+     */
+    public function testWhatAnAnswerWorksOutFromItsOwnFiguresIsTraced(): void
+    {
+        // Arrange — 500 figures besides the two months, so pairs over all of them are not checked
+        $report  = json_encode(['noise' => range(100001, 100500), 'this_month' => 20666.80, 'last_year' => 17769.20, 'a' => 191.10, 'b' => 49, 'c' => 29]);
+        $derived = "Month to date: €20.666,80 against €17.769,20: up €2.897,60 (+16,3%).\n\n"
+            . "| Package | Revenue |\n|---|---|\n| One | €191,10 |\n| Two | €49,00 |\n| Three | €29,00 |\n| **Total** | **€269,10** |";
+        $made    = 'Up €2.111,11 on the month.';
+
+        // Act
+        $clean = Figures::untraced($derived, [(string) $report]);
+        $named = Figures::untraced($made, [(string) $report]);
+
+        // Assert
+        $this->assertSame([], $clean, 'a difference, a percentage and a column total of traced numbers');
+        $this->assertSame(['2.111,11'], $named);
+    }
+
+    /**
+     * FW-632: an ordinary capitalized word is not a name the tools were meant to return — a table
+     * cell's label ("Γονείς", "Σύνολο"), a sentence's first word behind markdown ("**Χθες",
+     * "- **Επιστροφές"), and a day or a month in any of its endings ("Τρίτης"). A name that
+     * stands beside a traced number and matches nothing returned is still named.
+     */
+    public function testLabelsDaysAndMarkdownAreNotTakenForNames(): void
+    {
+        // Arrange — the result carries strings, so the name check is on
+        $report = '{"rows":[{"area":"Athens","count":43}]}';
+        $labels = "**Χθες, Τρίτη 15/12: 43 πληρωμές, όπως της Τρίτης.**\n| Γονείς | 43 |\n| **Σύνολο** | 43 |\n- **Επιστροφές** 43.";
+        $joined = 'Στη Βέροια 43 πληρωμές.';
+
+        // Act
+        $clean = Figures::untraced($labels, [$report]);
+        $named = Figures::untraced($joined, [$report]);
+
+        // Assert
+        $this->assertSame([], $clean);
+        $this->assertSame(['Βέροια'], $named, 'a real count with a name no result carries');
+    }
+
+    /**
+     * FW-632: what says a number no tool bore out is left out of an answer nobody reads as it is
+     * written — the sentence, or the table's row, that holds it as written ("23" is not "23,39"),
+     * and a line left empty. A word in the list is not a number, and takes nothing out.
+     */
+    public function testWithoutLeavesOutWhatSaysTheNumbers(): void
+    {
+        // Arrange
+        $text = "Yesterday 43 bookings. Of them 19 new. Renewals 23,39.\n\n| Kind | Count |\n|---|---|\n| New | 19 |\n| Old | 24 |\n\nOnly 19.";
+
+        // Act
+        $kept = Figures::without($text, ['19', 'Βέροια']);
+        $none = Figures::without($text, ['Βέροια']);
+
+        // Assert
+        $this->assertSame("Yesterday 43 bookings. Renewals 23,39.\n\n| Kind | Count |\n|---|---|\n| Old | 24 |", $kept);
+        $this->assertSame($text, $none, 'a word is not a number');
+    }
+
+    /**
      * FW-573: a chart's data, written as a compact JSON array with no spaces after its commas
      * ("data":[4676,2111,...]), has no thousands-grouping marks at all to tell its elements
      * apart — the prose number regex, built for how people write a number by hand, glued eight

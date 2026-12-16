@@ -13,7 +13,8 @@ use Pramnos\Notification\NotificationInterface;
  * itself — by email to a reader whose subscription asks for it
  * ({@see channels()}, `'llm' => ['chat' => ['notify_via' => …]]`). An application replaces it with `'llm' => ['chat' => ['routine_notification' => …]]`, a class
  * constructed the same way: title, whether it worked, why not — or, for one that worked, the
- * numbers its tools did not bear out (FW-631), empty otherwise — and the link to the answer.
+ * numbers left out of it as its tools did not bear them out (FW-631, FW-632), empty otherwise —
+ * and the link to the answer.
  */
 class RoutineReady implements NotificationInterface
 {
@@ -135,7 +136,7 @@ class RoutineReady implements NotificationInterface
             'message' => match (true) {
                 !$this->ok          => self::t('%s could not be made: %s', $this->title, $this->why),
                 // Made, with numbers its tools did not return: `why` lists them.
-                $this->why !== ''   => self::t('%s is not reliable: these numbers are not in what its tools returned: %s. Check them before relying on it.', $this->title, $this->why),
+                $this->why !== ''   => self::t('%s is ready. Left out, as its tools did not return them: %s.', $this->title, $this->why),
                 default             => self::t('%s is ready.', $this->title),
             },
             'url'     => $this->link,
@@ -149,7 +150,7 @@ class RoutineReady implements NotificationInterface
             'title' => mb_substr($this->title, 0, 90),
             'body'  => match (true) {
                 !$this->ok        => mb_substr(self::t('It could not be made: %s', $this->why), 0, 180),
-                $this->why !== '' => mb_substr(self::t('Not reliable: check its numbers (%s).', $this->why), 0, 180),
+                $this->why !== '' => mb_substr(self::t('Ready. Left out, as its tools did not return them: %s.', $this->why), 0, 180),
                 default           => self::t('Your scheduled report is ready.'),
             },
             'url'   => $this->pushLink($notifiable, $this->link),

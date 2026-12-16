@@ -107,19 +107,26 @@ $tools = $registry->tools(['userid' => $userId], skills: ['reporting']);
 | `cost_weight`, `latency_tier` | `low`, `fast` | kept on the tool's `meta` |
 
 **Numbers that come from the figures.** A tool marked `'numeric' => true` (a report, a metric,
-a count) holds the answer that called it to what it returned (`Llm\Figures`). Every number the
-answer gives must be one of these:
+a count) holds the answer that called it to what it returned (`Llm\Figures`). Once it is held,
+every tool the answer called is a source, a query run beside the report among them. Every number
+the answer gives must be one of these:
 
-- a value in the result;
+- a value in a result;
 - the total of one of its lists, or of a column across its rows;
 - the sum or difference of two of those;
-- written with a `%`, one as a share of another, or the change from one to another.
+- written with a `%`, one as a share of another, or the change from one to another;
+- the sum, difference, share or change of two numbers the answer itself traced, however many
+  figures the results hold;
+- in a markdown table of the answer, the total of two or more cells above it in its column (a
+  "Total" row).
 
 A number that is none of these is said back to the model before the person reads it
-(`Client::FIGURES`), and the model writes the whole answer again — from the figures already
-returned where they cover it, or by calling a tool again for what they do not, rather than
-guessing or saying it is not known when one on the table could answer it. A number still not
-borne out after that is named under the answer (`Client::UNTRACED`). A numeric result set aside
+(`Client::FIGURES`), and the model writes the whole answer again: the figure a tool returned in
+place of each, or arithmetic on those figures; a tool called again for one they do not cover; and
+what no tool gives left out, never estimated. A number still not borne out after that is named
+under the answer (`Client::UNTRACED`), or, in a scheduled run, left out (see the Scheduled Tasks
+guide). Only numbers are named: a name the check doubted is told to the model once, never listed
+as a number not found. A numeric result set aside
 to make room is put back, as it was, before the model writes the answer again, so the correction
 never depends on the model calling for it. The result of
 `askWithTools()` then carries `figures` (`corrected` or `untraced`) and `untraced` (the numbers).
@@ -139,6 +146,16 @@ A conversation's message keeps `corrected: figures` for the review.
   ("4676,2111,658,...") is read the same way, one number at a time — left alone where every group
   after the first happens to be exactly 3 digits, since that is as honestly one large formatted
   number as it is a list.
+- A count and an amount said together are held to the same rows of a result. A sentence that
+  lists several categories ("parents 18 / €667,10, professionals 25 / €506,00") is several pairs:
+  a column said again starts the next one.
+- A capitalized word beside a traced number that matches no string a result returned is doubted
+  as a name (a failed join invents one). Not doubted: a sentence's first word, behind any markdown
+  (`**Yesterday`, `- **Refunds`); the first word of a table cell; a day or a month, in English or
+  Greek, in any of its endings.
+- Not caught: a wrong number that happens to be the sum or difference of two real ones, such as
+  a total short by exactly one row's amount. The check reads arithmetic, not meaning, and a
+  tool that returns the figure ready is the remedy.
 - An MCP tool says it with `public function numeric(): bool`. `Tools::fromMcp()` and
   `ToolRegistry::registerMcp()` read it. The analyst's `metrics`, `visits`, `llm_spend` and `sql`
   are marked (`Analyst::FIGURES`).

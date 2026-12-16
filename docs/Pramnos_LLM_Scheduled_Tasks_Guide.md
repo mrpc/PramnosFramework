@@ -127,13 +127,13 @@ needs an earlier run word for word reads the whole conversation. A run, ask or r
 where that is more. Nobody is waiting on it, and the turn budget (`turn_budget`), not the round
 count, is what bounds its cost.
 
-**A run whose numbers are not borne out says so.** When an ask's or a report's answer still gives
-numbers its numeric tools did not return after being asked again (`figures: untraced`, see the
-Tools guide), nobody is there to doubt it as it is written. The answer starts with a warning in the
-reader's language, *Not reliable: these numbers are not in what the tools returned: …*, in place
-of the line under it. The task's owner is told the run is not reliable, with the numbers, even a
-`relevant` report that judged nothing new. The notification class gets `ok` true and the numbers
-as its third argument, which is empty for an ordinary run.
+**A run does not keep numbers its tools did not return.** When an ask's or a report's answer
+still gives numbers its tools did not bear out after being written again (`figures: untraced`, see
+the Tools guide), nobody is there to doubt it as it is read. What says them is left out
+(`Figures::without()`): the sentence, or the table row, holding one of them as written, and the
+line the check puts under an answer. No warning takes its place. The task's owner is told what
+was left out, even for a `relevant` report that judged nothing new. The notification class gets
+`ok` true and the numbers as its third argument, which is empty for an ordinary run.
 
 **"Run now"** — the scheduled page's button, or `POST /chat/routines/{id}/run` — goes to the
 worker, as a question in Ask does, whatever `task_queue` says (`Routines::runNow()`). The API

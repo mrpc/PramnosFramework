@@ -827,8 +827,9 @@ class Conversations
 
     /**
      * A scheduled run's answer whose numbers are still not borne out by what its tools returned
-     * ({@see Client::UNTRACED}): nobody is there to doubt it as it is written, so it says so at the
-     * top, in the reader's language, instead of in a line under it.
+     * after it was written again ({@see Client::UNTRACED}): nobody is there to doubt it as it is
+     * read, so what says them is left out ({@see Figures::without()}) — a sentence, a table's row
+     * — rather than kept under a warning (FW-632). Its owner is told what was left out.
      *
      * @param array<string, mixed> $answer As {@see Client::askWithTools()} answers
      */
@@ -838,10 +839,8 @@ class Conversations
         if ($numbers === []) {
             return $reply;
         }
-        $listed = implode(', ', $numbers);
 
-        return '> ⚠️ ' . t('Not reliable: these numbers are not in what the tools returned: %s. Check them before relying on this run.', $listed)
-            . "\n\n" . trim(str_replace('_' . sprintf(Client::UNTRACED, $listed) . '_', '', $reply));
+        return \Pramnos\Llm\Figures::without(trim(str_replace('_' . sprintf(Client::UNTRACED, implode(', ', $numbers)) . '_', '', $reply)), $numbers);
     }
 
     /**

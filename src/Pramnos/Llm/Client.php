@@ -133,9 +133,9 @@ class Client
      * every number it could ever give were already on the table.
      */
     public const FIGURES = 'These numbers in your answer are not in what your tools returned, nor a total, sum, difference '
-        . 'or percentage of it: %s. Write the whole answer again: use the figures already returned and arithmetic on '
-        . 'them where they cover it, call a tool again for one that does not, and say a number is not known only if '
-        . 'no tool can give it.';
+        . 'or percentage of it: %s. Write the whole answer again: put the figure a tool returned in place of each, '
+        . 'or arithmetic on those figures; call a tool again for one they do not cover; and leave out what no tool '
+        . 'gives. Never an estimate.';
 
     /** Told before an answer, of numbers in the question that the earlier figures do not bear out. */
     public const DOUBTED = 'The person\'s message mentions %s, which none of the figures your tools returned earlier in this '
@@ -555,6 +555,8 @@ class Client
         $mustCall = false;
         // What the numeric tools returned, the answer's numbers held to them; whether it was told once.
         $figures  = [];
+        // What the answer's other tools returned: a source for its numbers too, once they are held (FW-632).
+        $sourced  = [];
         $figured  = false;
         $asked    = '';
         foreach (array_reverse($messages) as $one) {
@@ -718,6 +720,8 @@ class Client
                         $numericAt[] = count($messages);
                         $figures[] = $result;
                         $asked    .= "\n" . json_encode($arguments, JSON_UNESCAPED_UNICODE);
+                    } elseif (!isset($refused[$at])) {
+                        $sourced[] = $result;
                     }
                     // A tool that hands over more tools — a skill turned on: theirs from the next round.
                     if (!isset($refused[$at]) && is_callable($tools[$name]['expands'] ?? null)) {
@@ -866,7 +870,7 @@ class Client
             }
 
             // Held to its figures: answered again once; still not, the numbers are named under it.
-            $untraced = $figures !== [] ? Figures::untraced($answer, [...$earlier, ...$figures], $asked) : [];
+            $untraced = $figures !== [] ? Figures::untraced($answer, [...$earlier, ...$figures, ...$sourced], $asked) : [];
             // Nothing read in this answer: held to the earlier figures once it gives one of them.
             if ($figures === [] && $earlier !== [] && ($held = Figures::untraced($answer, $earlier, $asked)) !== Figures::untraced($answer, [], $asked)) {
                 $untraced = $held;
@@ -888,6 +892,9 @@ class Client
 
                 continue;
             }
+            // Named under the answer: its numbers alone. A name the check doubted was told once; a
+            // word is not listed to a reader as a number not found (FW-632).
+            $untraced = array_values(array_filter($untraced, static fn (string $one): bool => preg_match('~\d~', $one) === 1));
             if ($untraced !== []) {
                 $note   = "\n\n_" . sprintf(self::UNTRACED, implode(', ', $untraced)) . '_';
                 $reply .= $note;
