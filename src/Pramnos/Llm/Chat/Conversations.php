@@ -44,6 +44,9 @@ class Conversations
     /** Past this share of the window on the last answer, the conversation's older part is folded, however few its messages. */
     public const FULL = 0.6;
 
+    /** How many rounds a scheduled run may take at least ({@see rounds()}). */
+    public const SCHEDULED_ROUNDS = 30;
+
     /** An attached document's characters, beside the question's own. */
     public const ATTACHMENT_CHARS = 20_000;
 
@@ -614,7 +617,9 @@ class Conversations
         $slice = !self::summarizes() || !$this->tracks();
         // Or by how full the last answer left the window: a few long messages fill it as surely as many.
         $window = (int) ($client->connection()->config()['context_window'] ?? 0);
-        $full   = $window > 0 && $lastContext > $window * self::FULL && count($history) > 2;
+        // A scheduled run folds before every run: what it needs is its prompt and the last run, not
+        // every run so far sent again, crowding the window its own tool results need.
+        $full   = ($window > 0 && $lastContext > $window * self::FULL || $this->scheduled) && count($history) > 2;
         if (!$slice && ($full || count($history) + 1 > $keep + max(2, intdiv($keep, 2)))) {
             // Too full: all but the last exchange; too many: all but the last turns().
             $cut = max($full ? count($history) - 2 : 0, count($history) + 1 - $keep);
@@ -696,7 +701,7 @@ class Conversations
                 $prefix,
                 $sent,
                 $tools,
-                $this->assistant->rounds(),
+                $this->rounds(),
                 $this->assistant->due($turn),
                 $this->verifier($turn, $tools)
             );
@@ -930,7 +935,7 @@ class Conversations
             // the assistant about themselves is not theirs to read.
             $zones->messages($turn, trim($this->assistant->context($turn)), $messages),
             $tools,
-            $this->assistant->rounds(),
+            $this->rounds(),
             $due + $this->assistant->due($turn)
         );
 
@@ -1547,6 +1552,21 @@ class Conversations
     }
 
     /** Whether the application folds a long conversation into a summary, rather than leaving its start out. */
+    /**
+     * How many rounds an answer may take: the assistant's, and for a scheduled run at least
+     * `'llm' => ['chat' => ['scheduled_rounds' => 30]]` — nobody is waiting on it, and a report that
+     * reads many figures needs the rounds; the turn budget, not the count, is what bounds its cost.
+     */
+    private function rounds(): int
+    {
+        $rounds = $this->assistant->rounds();
+        if (!$this->scheduled) {
+            return $rounds;
+        }
+
+        return max($rounds, (int) (((array) \Pramnos\Llm\Llm::config('chat', []))['scheduled_rounds'] ?? self::SCHEDULED_ROUNDS));
+    }
+
     public static function summarizes(): bool
     {
         $chat = \Pramnos\Llm\Llm::config('chat', []);

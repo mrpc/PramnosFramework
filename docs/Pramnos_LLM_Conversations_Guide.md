@@ -104,7 +104,10 @@ summary by one short call, kept on the conversation (`summary`, up to `summary_u
 with the system prompt; what came after is sent as it was said. So a summary costs one call every
 few turns, not every turn. **Or by size:** when the last answer left the window more than
 `Conversations::FULL` (60%) full, all but the last exchange are folded, however few the messages,
-because a handful of long ones fill it as surely as many short ones. A summary that cannot be written marks nothing: that turn sends the last
+because a handful of long ones fill it as surely as many short ones. **And before every
+scheduled run:** a scheduled ask folds all but the last exchange each time it runs, so a run is
+sent the summary, the previous run as it was, and its own question, leaving the window to its tool
+results. A summary that cannot be written marks nothing: that turn sends the last
 `turns()` only, and the next one tries again. `'llm' => ['chat' => ['summarize' => false]]` sends
 the last `turns()` and leaves the start out.
 

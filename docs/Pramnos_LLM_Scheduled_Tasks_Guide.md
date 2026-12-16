@@ -118,6 +118,14 @@ was built with.
    queues each one instead, and a worker runs it, so a report that reads for a minute holds up no
    other.
 
+**What a run is sent, and how long it may read.** An ask's conversation is folded before every
+run (see *A long conversation is summarised* in the Conversations guide): earlier runs go into the
+conversation's summary by one short call, and the run gets the summary, the last run as it was,
+and its own question. A run, ask or report, may take at least `Conversations::SCHEDULED_ROUNDS`
+(30) rounds, or `'llm' => ['chat' => ['scheduled_rounds' => …]]`, or the assistant's `rounds()`
+where that is more. Nobody is waiting on it, and the turn budget (`turn_budget`), not the round
+count, is what bounds its cost.
+
 **A run whose numbers are not borne out says so.** When an ask's or a report's answer still gives
 numbers its numeric tools did not return after being asked again (`figures: untraced`, see the
 Tools guide), nobody is there to doubt it as it is written. The answer starts with a warning in the

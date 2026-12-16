@@ -558,6 +558,89 @@ class TasksTest extends LlmTestCase
     }
 
     /**
+     * A scheduled ask folds its conversation before every run: earlier runs go into the summary
+     * by one short call, and the run is sent the summary, the last run as it was, and its own
+     * question — not every run so far, which crowded the window its tool results needed (FW-631).
+     * Two runs are not folded: there is nothing before the last one.
+     */
+    #[DataProvider('databases')]
+    public function testAScheduledAskFoldsItsConversationBeforeEachRun(string $type, string $host, int $port): void
+    {
+        // Arrange — summaries on; three runs, the third preceded by its summary call
+        $this->connectDatabase($type, $host, $port);
+        $this->configure(['chat' => ['routine_notification' => CapturedNotice::class, 'summarize' => true]]);
+        $this->answer([
+            [200, self::says('Monday: all quiet.')],
+            [200, self::says('Tuesday: two refunds.')],
+            [200, self::says('Monday was quiet.')],
+            [200, self::says('Wednesday: one refund.')],
+        ]);
+        $tasks = $this->tasks();
+        $made  = $tasks->create(new Scope(7, null), ['kind' => 'ask', 'title' => 'Morning', 'prompt' => 'Anything new?', 'cadence' => 'daily', 'at' => '08:00']);
+
+        // Act
+        foreach ([1, 2, 3] as $ignored) {
+            $this->due($made['routine_id']);
+            $tasks->runDue(time());
+        }
+
+        // Assert — the second run had the first as it was, and no summary call
+        $second = json_encode($this->sent[1]['body']['messages'], JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Monday: all quiet.', $second);
+        // The third: the first run only in the summary, the second as it was.
+        $folded = json_encode($this->sent[2]['body']['messages'], JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Monday: all quiet.', $folded, 'the summary call reads the first run');
+        $this->assertStringNotContainsString('Tuesday: two refunds.', $folded, 'and not the last, which is sent as it was');
+        $third = json_encode($this->sent[3]['body']['messages'], JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Monday was quiet.', $third);
+        $this->assertStringNotContainsString('Monday: all quiet.', $third);
+        $this->assertStringContainsString('Tuesday: two refunds.', $third);
+        $this->assertCount(4, $this->sent);
+    }
+
+    /**
+     * A scheduled run may take more rounds than the assistant gives a conversation: at least
+     * `Conversations::SCHEDULED_ROUNDS`, or `chat.scheduled_rounds`. Nobody waits on it, and a
+     * report that reads many figures needs them; the turn budget bounds its cost. A question asked
+     * in the conversation keeps the assistant's own count.
+     */
+    #[DataProvider('databases')]
+    public function testAScheduledRunHasMoreRoundsThanAConversation(string $type, string $host, int $port): void
+    {
+        // Arrange — an assistant of two rounds, with one tool
+        $this->connectDatabase($type, $host, $port);
+        $this->configure(['chat' => ['routine_notification' => CapturedNotice::class]]);
+        $this->answer([
+            [200, self::calls([['sales', []]])], [200, self::calls([['sales', []]])], [200, self::says('Done.')],
+            [200, self::calls([['sales', []]])], [200, self::says('Done.')],
+        ]);
+        $assistant = new class extends BaseAssistant {
+            /** Two rounds: a tool, then the answer. */
+            public function rounds(): int
+            {
+                return 2;
+            }
+
+            /** One read. */
+            public function tools(\Pramnos\Llm\Chat\Turn $turn): array
+            {
+                return ['sales' => ['description' => 'Sales', 'parameters' => ['type' => 'object', 'properties' => []], 'run' => static fn (): string => 'ok']];
+            }
+        };
+        $tasks = $this->tasks($assistant);
+        $made  = $tasks->create(new Scope(7, null), ['kind' => 'ask', 'title' => 'Morning', 'prompt' => 'Anything new?', 'cadence' => 'daily', 'at' => '08:00']);
+
+        // Act — the run, then a question of the person's own
+        $this->due($made['routine_id']);
+        $tasks->runDue(time());
+        (new Conversations($assistant))->as(new Scope(7, null))->ask(null, 'And today?');
+
+        // Assert — the run's second round could still call; the conversation's could not
+        $this->assertSame('auto', $this->sent[1]['body']['tool_choice'], 'a scheduled run goes on reading');
+        $this->assertSame('none', $this->sent[4]['body']['tool_choice'], 'a conversation stops at its own count');
+    }
+
+    /**
      * An ask becomes a report and a report an ask, by a change like any other — what the model
      * does when asked to "make this a report". A reminder is neither; a shared report has readers
      * and does not become one person's question; an unknown kind is refused; a plan that does not
