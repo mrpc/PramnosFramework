@@ -446,6 +446,86 @@ class ScheduledPageTest extends LlmTestCase
         $this->assertStringContainsString('data-pf-show-when="owner:organization global"', $html);
     }
 
+    /**
+     * FW-638: "Edit" opens the schedule form filled in with one of the person's own tasks, in
+     * every theme, and saving changes that task in place — its id and runs stay, its next run is
+     * worked out again, the email to its maker follows the box. A refusal (an empty title, a
+     * schedule that is no good, a copy of another task, a task not theirs) is said and goes back
+     * to the form; nobody's task is opened that is not their own.
+     */
+    #[DataProvider('databases')]
+    public function testEditingATask(string $type, string $host, int $port): void
+    {
+        // Arrange — a report emailed to its maker, with a run; another task; a one-off; someone else's
+        $this->connectDatabase($type, $host, $port);
+        $tasks  = $this->tasks();
+        $scope  = new Scope(7, 3);
+        $report = $tasks->create($scope, ['kind' => 'report', 'title' => 'Sales', 'prompt' => 'Yesterday\'s <sales>', 'cadence' => 'weekly', 'day' => 2, 'at' => '08:00', 'notify' => 'relevant']);
+        $tasks->subscribe(7, $report['routine_id'], true);
+        $other  = $tasks->create($scope, ['kind' => 'ask', 'title' => 'Other', 'prompt' => 'o', 'cadence' => 'daily', 'at' => '07:00']);
+        $once   = $tasks->create($scope, ['kind' => 'reminder', 'title' => 'Call', 'prompt' => 'Call Maria', 'cadence' => 'once', 'run_at' => date('Y', time() + 400 * 86400) . '-01-02 10:30', 'timezone' => 'Europe/Athens']);
+        $theirs = $tasks->create(new Scope(8, 3), ['kind' => 'ask', 'title' => 'Theirs', 'prompt' => 't', 'cadence' => 'daily', 'at' => '07:00']);
+        $this->db->queryBuilder()->table('pramnos.ai_task_runs')->insert(['routine_id' => $report['routine_id'], 'organization_id' => 3, 'kind' => 'report', 'status' => 'ok', 'content' => 'r', 'started_at' => \Pramnos\Llm\CallLog::instant(time()), 'finished_at' => \Pramnos\Llm\CallLog::instant(time())]);
+        $save = function (array $post, ?Scope $as = new Scope(7, 3)): ScheduledPage {
+            $_POST = $post;
+            $page  = $this->page($as);
+            $page->schedule();
+
+            return $page;
+        };
+
+        // Act — the form opened in each theme; a reminder's; someone else's
+        $_GET  = ['edit' => (string) $report['routine_id']];
+        $forms = array_map(fn (string $theme): string => (string) $this->page($scope, $theme)->scheduled(), self::THEMES);
+        $_GET  = ['edit' => (string) $once['routine_id']];
+        $reminder = (string) $this->page($scope)->scheduled();
+        $_GET  = ['edit' => (string) $theirs['routine_id']];
+        $notOpened = (string) $this->page($scope)->scheduled();
+        $_GET  = [];
+        $saved   = $save(['routine_id' => $report['routine_id'], 'kind' => 'ask', 'title' => 'Sales, monthly', 'prompt' => 'Last month', 'cadence' => 'monthly', 'at' => '09:15', 'weekday' => '2', 'monthday' => '5', 'notify' => 'always']);
+        $empty   = $save(['routine_id' => $report['routine_id'], 'kind' => 'reminder', 'title' => ' ', 'prompt' => 'x', 'cadence' => 'daily']);
+        $copy    = $save(['routine_id' => $report['routine_id'], 'kind' => 'ask', 'title' => 'Other', 'prompt' => 'o', 'cadence' => 'daily', 'at' => '07:00']);
+        $badTime = $save(['routine_id' => $report['routine_id'], 'kind' => 'ask', 'title' => 'T', 'prompt' => 'p', 'cadence' => 'daily', 'at' => '25:99']);
+        $notMine = $save(['routine_id' => $theirs['routine_id'], 'kind' => 'ask', 'title' => 'T', 'prompt' => 'p', 'cadence' => 'daily', 'at' => '07:00']);
+        $nobody  = $save(['routine_id' => $report['routine_id'], 'title' => 'T', 'prompt' => 'p'], null);
+        $mailed  = $save(['routine_id' => $other['routine_id'], 'kind' => 'report', 'title' => 'Other', 'prompt' => 'o', 'cadence' => 'daily', 'at' => '07:00', 'email' => '1']);
+        $after   = $this->tasks()->find($scope, $report['routine_id']);
+
+        // Assert — the form, filled in, in every theme, escaped
+        foreach ($forms as $html) {
+            $this->assertStringContainsString('name="routine_id" value="' . $report['routine_id'] . '"', $html);
+            $this->assertStringContainsString('value="Sales"', $html);
+            $this->assertStringContainsString('Yesterday&#039;s &lt;sales&gt;</textarea>', $html);
+            $this->assertMatchesRegularExpression('~<option value="weekly" selected>~', $html);
+            $this->assertMatchesRegularExpression('~<option value="2" selected>~', $html, 'the weekday');
+            $this->assertStringContainsString('<option value="relevant" selected>', $html);
+            $this->assertStringContainsString('name="email" value="1" checked', $html);
+            $this->assertStringContainsString('?edit=' . $other['routine_id'], $html, 'an Edit button on every task of theirs');
+            $this->assertStringNotContainsString('<option value="reminder"', $html, 'a report does not become a reminder');
+            $this->assertStringNotContainsString('name="template"', $html);
+        }
+        $this->assertStringContainsString('value="' . date('Y', time() + 400 * 86400) . '-01-02T10:30"', $reminder, 'a one-off\'s time on its clock');
+        $this->assertStringContainsString('<option value="reminder" selected>', $reminder);
+        $this->assertStringNotContainsString('<option value="ask"', $reminder);
+        $this->assertStringNotContainsString('value="Theirs"', $notOpened, 'somebody else\'s task is not opened');
+        // Saved in place: the same id and runs, the new words and schedule, its next run again.
+        $this->assertSame(['Saved.'], $saved->messages);
+        $this->assertStringEndsWith('chat/scheduled?task=' . $report['routine_id'], $saved->redirectedTo[0]);
+        $this->assertSame(['ask', 'Sales, monthly', 'Last month', 'monthly', 5, '09:15', 'always'],
+            [$after['kind'], $after['title'], $after['prompt'], $after['cadence'], $after['day'], $after['at'], $after['notify']]);
+        $this->assertNotSame($report['next_run_at'], $after['next_run_at']);
+        $this->assertCount(1, $this->tasks()->runs($report['routine_id']));
+        $this->assertSame(['A reminder needs a title and what to say.'], $empty->errors);
+        $this->assertStringEndsWith('chat/scheduled?edit=' . $report['routine_id'], $empty->redirectedTo[0], 'back to the form');
+        $this->assertSame(['Task ' . $other['routine_id'] . ' ("Other") already does this.'], $copy->errors);
+        $this->assertNotSame([], $badTime->errors);
+        $this->assertSame(['There is no such task.'], $notMine->errors);
+        $this->assertSame(['This needs somebody signed in.'], $nobody->errors);
+        // The email box: a question turned report, ticked, is emailed to its maker.
+        $this->assertSame(['Saved.'], $mailed->messages);
+        $this->assertTrue(array_column($this->tasks()->mine($scope), 'email', 'title')['Other']);
+    }
+
     /** Nobody signed in is sent to sign in, back to this page. */
     #[DataProvider('databases')]
     public function testSignedOut(string $type, string $host, int $port): void

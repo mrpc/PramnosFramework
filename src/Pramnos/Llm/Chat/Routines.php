@@ -1315,7 +1315,7 @@ class Routines
      * @param array<string, mixed> $wanted
      * @return array<string, mixed>|null
      */
-    private function duplicateOf(Scope $scope, array $wanted): ?array
+    private function duplicateOf(Scope $scope, array $wanted, int $except = 0): ?array
     {
         $kind   = (string) ($wanted['kind'] ?? self::ASK);
         $title  = mb_strtolower(trim((string) ($wanted['title'] ?? '')));
@@ -1323,7 +1323,7 @@ class Routines
         $at     = (string) ($wanted['at'] ?? '');
 
         foreach ($this->mine($scope) as $task) {
-            if (!$task['active'] || $task['kind'] !== $kind) {
+            if (!$task['active'] || $task['kind'] !== $kind || $task['routine_id'] === $except) {
                 continue;
             }
             $sameWords = ($prompt !== '' && mb_strtolower($task['prompt']) === $prompt) || ($title !== '' && mb_strtolower($task['title']) === $title);
@@ -1340,7 +1340,10 @@ class Routines
      * Change one of this person's tasks: its words, schedule, or whether it is active. What is not
      * given stays; a new schedule is checked as a new task's is, and its next run worked out again.
      *
-     * @param array<string, mixed> $changes title, prompt, kind (ask or report), cadence, at, day, nth, run_at, in_minutes, timezone, active
+     * A change that would make it another active task of the same kind — the same words, at the
+     * same time — is refused, as a new one doing the same is.
+     *
+     * @param array<string, mixed> $changes title, prompt, kind (ask or report), cadence, at, day, nth, run_at, in_minutes, timezone, notify, active
      * @return array<string, mixed>|string The task as changed, or why not
      */
     public function update(Scope $scope, int $routineId, array $changes): array|string
@@ -1368,6 +1371,10 @@ class Routines
             if (isset($changes[$field]) && trim((string) $changes[$field]) !== '') {
                 $set[$field] = mb_substr(trim((string) $changes[$field]), 0, $max);
             }
+        }
+
+        if (isset($changes['notify'])) {
+            $set['notify'] = $changes['notify'] === 'relevant' ? 'relevant' : 'always';
         }
 
         $scheduling = array_intersect_key($changes, array_flip(['cadence', 'at', 'day', 'nth', 'run_at', 'in_minutes']));
@@ -1403,6 +1410,11 @@ class Routines
                 return $audience;
             }
             $set['audience'] = $audience === null ? null : json_encode($audience);
+        }
+
+        $words = array_intersect_key($set, array_flip(['kind', 'title', 'prompt', 'cadence', 'at']));
+        if ($words !== [] && ($same = $this->duplicateOf($scope, $words + $task, $routineId)) !== null) {
+            return 'Task ' . $same['routine_id'] . ' ("' . $same['title'] . '") already does this.';
         }
 
         $active = array_key_exists('active', $changes) ? (bool) $changes['active'] : $found['active'];

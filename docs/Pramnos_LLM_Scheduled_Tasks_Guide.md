@@ -107,7 +107,9 @@ something new (`notify` `relevant`).
 kind, same words or title, same time) comes back as an error that names its id and points to
 `update_scheduled_task`. A description asking the model not to duplicate is one it can ignore.
 `Routines::update($scope, $id, $changes)` is the same change in code, and `PUT …/routines/{id}`
-in the chat API takes the same fields.
+in the chat API takes the same fields, `notify` among them. A change that would make a task a copy
+of another of the person's active ones is refused the same way. The scheduled page's *Edit*
+button saves through it (see the Screens guide).
 
 **How runs happen.** `llm:routines` runs every minute. A task runs with its own space's
 assistant: the analyst's (space `admin`) with the analyst, not with the chat assistant the tick

@@ -297,6 +297,13 @@ them, without asking the model:
 
 A one-off further than ten years ahead is refused.
 
+- **Edit**, on each of the person's own tasks, opens the same form with `?edit=`, filled in with
+  the task: title, words, kind (an ask and a report may become each other; a reminder stays one),
+  schedule, whether readers are told, and the email to its maker. Saving sends `routine_id` with
+  the form to `schedule`, which changes that task in place (`Routines::update()`): its id, runs,
+  readers and conversation stay, and its next run is worked out again. A refusal is said and goes
+  back to the form; saved, the page opens the task.
+
 Its POST actions are `schedule`, `scheduledupdate` (`active`), `scheduleddelete`, `scheduledrun`
 and `scheduledsubscribe` (`on`). Each carries the session's token and says what it did, or why
 not, as a flash message.

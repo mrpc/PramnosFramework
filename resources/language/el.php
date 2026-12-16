@@ -925,6 +925,9 @@ return [
     'Improve' => 'Βελτίωση',
     'Write' => 'Γράψε',
     'Saved.' => 'Αποθηκεύτηκε.',
+    'Edit: %s' => 'Επεξεργασία: %s',
+    'A scheduled task needs a title and what to ask.' => 'Μια προγραμματισμένη εργασία χρειάζεται τίτλο και τι να ρωτήσει.',
+    'A reminder needs a title and what to say.' => 'Μια υπενθύμιση χρειάζεται τίτλο και τι να πει.',
     'Click again to forget it' => 'Πατήστε ξανά για διαγραφή',
     'Close' => 'Κλείσιμο',
     // A queued listener's task on the Queue screen (QueueController::eventFields()).

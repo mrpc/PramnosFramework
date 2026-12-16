@@ -84,6 +84,7 @@ trait SchedulesTasks
         $view->audienceRoles = array_filter(static::audienceRoles(), fn (int $level): bool => $level >= $this->audienceFloor());
         $view->audienceUsers = is_array($task['audience'] ?? null) ? $policy->audienceNames($task['audience']['users']) : [];
         $view->mayEdit       = $task !== null && (int) $task['userid'] === $scope->userId;
+        $view->editing       = $this->scheduledEditing($scope, $view->tasks);
         // Where the readers' field asks who matches what is typed: only where somebody is offered.
         $view->peopleUrl     = $scope->space === \Pramnos\Llm\Chat\Scope::ADMIN ? $this->scheduledUrl('people') : '';
         $view->urls      = [
@@ -94,6 +95,29 @@ trait SchedulesTasks
         ];
 
         return $view->display('scheduled');
+    }
+
+    /**
+     * The task `?edit=` opens in the form, filled in: one of this person's own, with `email`
+     * (its report emailed to them) and `run_at_local` (a one-off's time on its clock, as the
+     * form's field takes it). Null for none.
+     *
+     * @param list<array<string, mixed>> $mine This person's tasks, as the page lists them
+     * @return array<string, mixed>|null
+     */
+    private function scheduledEditing(Scope $scope, array $mine): ?array
+    {
+        $id = (int) ($_GET['edit'] ?? 0);
+        foreach ($id > 0 ? $mine : [] as $one) {
+            if ((int) $one['routine_id'] === $id && (int) $one['userid'] === $scope->userId) {
+                $at = $one['run_at'] === null ? null : Routines::utc((string) $one['run_at']);
+
+                return $one + ['run_at_local' => $at === null ? '' : (new \DateTimeImmutable('@' . $at))
+                    ->setTimezone(new \DateTimeZone((string) $one['timezone']))->format('Y-m-d\TH:i')];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -121,13 +145,20 @@ trait SchedulesTasks
         return t('Ask AI');
     }
 
-    /** Schedule a task from the form: kind, title, prompt, cadence and its fields, owner, notify. */
+    /**
+     * Schedule a task from the form: kind, title, prompt, cadence and its fields, owner, notify.
+     * With `routine_id`, the form opened by "Edit": that task is changed in place instead
+     * ({@see scheduledEdit()}).
+     */
     public function schedule(): mixed
     {
         if ($this->taskDenied()) {
             return null;
         }
         $scope = $this->taskScope();
+        if ((int) ($_POST['routine_id'] ?? 0) > 0) {
+            return $this->scheduledEdit($scope, (int) $_POST['routine_id']);
+        }
         $input = array_intersect_key($_POST, array_flip(['kind', 'template', 'title', 'prompt', 'cadence', 'at', 'day', 'nth', 'run_at', 'owner', 'notify', 'audience_role', 'audience_users']));
         // The form asks the day twice — a weekday, a day of the month — and sends the one the cadence reads.
         if (!isset($input['day']) && ($_POST['weekday'] ?? $_POST['monthday'] ?? null) !== null) {
@@ -148,6 +179,38 @@ trait SchedulesTasks
             $this->afterScheduled($made, $_POST);
         }
         $this->redirect($this->scheduledUrl());
+
+        return null;
+    }
+
+    /**
+     * Save the edit form into the task it opened: its id, runs, readers and conversation stay, and
+     * its next run is worked out again ({@see Routines::update()}, which checks the schedule as a
+     * new task's). Then back to the task.
+     */
+    private function scheduledEdit(?Scope $scope, int $id): mixed
+    {
+        $input = array_intersect_key($_POST, array_flip(['kind', 'title', 'prompt', 'cadence', 'at', 'nth', 'run_at', 'notify']));
+        $input['day'] = ($input['cadence'] ?? '') === 'monthly' ? ($_POST['monthday'] ?? null) : ($_POST['weekday'] ?? null);
+        $input = array_filter($input, static fn ($value): bool => $value !== '' && $value !== null);
+        $changed = match (true) {
+            $scope === null => 'This needs somebody signed in.',
+            trim((string) ($_POST['title'] ?? '')) === '' || trim((string) ($_POST['prompt'] ?? '')) === ''
+                => ($_POST['kind'] ?? '') === Routines::REMINDER ? 'A reminder needs a title and what to say.' : 'A scheduled task needs a title and what to ask.',
+            default => $this->taskService()->update($scope, $id, $input),
+        };
+        if (is_string($changed)) {
+            $this->addError($changed);
+            $this->redirect($this->scheduledUrl() . '?edit=' . $id);
+
+            return null;
+        }
+        // "Email the report to me too": ticked, its maker gets it by email; unticked, no longer.
+        if ($changed['kind'] === Routines::REPORT && ($wanted = !empty($_POST['email'])) !== in_array($scope->userId, $this->taskService()->emailSubscribers($id), true)) {
+            $this->taskService()->subscribe($scope->userId, $id, $wanted);
+        }
+        $this->addMessage('Saved.');
+        $this->redirect($this->scheduledUrl() . '?task=' . $id);
 
         return null;
     }

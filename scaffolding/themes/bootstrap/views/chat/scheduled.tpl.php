@@ -18,6 +18,7 @@
  *   $this->audienceRoles — role => usertype, to choose a shared report's readers by
  *   $this->audienceUsers — the open task's named readers: userid => username
  *   $this->mayEdit   — whether the open task is this person's own, to choose its readers
+ *   $this->editing   — the task `?edit=` opened in the form, as in $this->tasks with run_at_local, or null
  *   $this->extras    — the controller's own markup: `form`, inside the form before its button;
  *                      `task`, on the open task's card — {@see SchedulesTasks::scheduledExtras()}
  *
@@ -61,6 +62,10 @@ $reports = is_array($this->reports ?? null) ? $this->reports : [];
 $task    = is_array($this->task ?? null) ? $this->task : null;
 $runs    = is_array($this->runs ?? null) ? $this->runs : [];
 $owners  = is_array($this->owners ?? null) ? $this->owners : ['user'];
+// The task "Edit" opened: the form is filled in with it and saves into it.
+$ed      = is_array($this->editing ?? null) ? $this->editing : null;
+$val     = static fn (string $field, mixed $default = ''): string => (string) ($ed[$field] ?? $default);
+$sel     = static fn (string $field, mixed $value, mixed $default = null): string => (string) ($ed[$field] ?? $default) === (string) $value ? ' selected' : '';
 $roles   = is_array($this->audienceRoles ?? null) ? $this->audienceRoles : [];
 // Who may receive a shared report: everyone from a role up, and people by name — blank for the maker's standing and up.
 // Where the readers' field asks who matches what is typed (only where somebody is offered).
@@ -130,6 +135,7 @@ $readers = static function (?array $audience, array $names) use ($c, $e, $t, $ro
                 @if ($one['last_error'])<div class="{!! $c['bad'] !!}">{{ $one['last_error'] }}</div>@endif
             </div>
             <a class="{!! $c['btnGhost'] !!}" href="{{ $u['page'] . '?task=' . (int) $one['routine_id'] }}">{{ $t('See its runs') }}</a>
+            <a class="{!! $c['btnGhost'] !!}" href="{{ $u['page'] . '?edit=' . (int) $one['routine_id'] }}#schedule" data-pf-scheduled-edit>{{ $t('Edit') }}</a>
             @php if ($one['kind'] === 'report'): /* one's own report, by email too: the only way to hear of it where there is no bell */; @endphp
             {!! $button('scheduledsubscribe', ['routine_id' => $one['routine_id'], 'on' => '1', 'email' => empty($one['email']) ? '1' : ''], $t(empty($one['email']) ? 'Email it to me' : 'Stop the email'), $c['btnGhost']) !!}
             @endif
@@ -160,16 +166,18 @@ $readers = static function (?array $audience, array $names) use ($c, $e, $t, $ro
     </section>
     @endif
 
-    <form class="{!! $c['card'] !!}" method="post" action="{{ $act('schedule') }}" data-pf-scheduled-form>
+    <form class="{!! $c['card'] !!}" method="post" action="{{ $act('schedule') }}" id="schedule" data-pf-scheduled-form>
         {!! $token() !!}
-        <h2 class="{!! $c['h2'] !!}">{{ $t('Schedule') }}</h2>
+        @if ($ed !== null)<input type="hidden" name="routine_id" value="{!! (int) $ed['routine_id'] !!}">@endif
+        <h2 class="{!! $c['h2'] !!}">{{ $ed === null ? $t('Schedule') : $t('Edit: %s', (string) $ed['title']) }}</h2>
         <div class="{!! $c['row'] !!}">
             <label class="{!! $c['field'] !!}">{{ $t('What') }}
                 <select class="{!! $c['select'] !!}" name="kind">
-                    @foreach ((array) ($this->kinds ?? array_keys($kinds)) as $kind)<option value="{{ $kind }}">{{ $t($kinds[$kind] ?? $kind) }}</option>@endforeach
+                    @php /* A reminder stays one; a question and a report may become each other. */ @endphp
+                    @foreach (array_filter((array) ($this->kinds ?? array_keys($kinds)), static fn (string $kind): bool => $ed === null || ($ed['kind'] === 'reminder') === ($kind === 'reminder')) as $kind)<option value="{{ $kind }}"{!! $sel('kind', $kind) !!}>{{ $t($kinds[$kind] ?? $kind) }}</option>@endforeach
                 </select>
             </label>
-            @if (count($owners) > 1)
+            @if (count($owners) > 1 && $ed === null)
             <label class="{!! $c['field'] !!}" data-pf-show-when="kind:report">{{ $t('For') }}
                 <select class="{!! $c['select'] !!}" name="owner">
                     @foreach ($owners as $owner)<option value="{{ $owner }}">{{ $t(['user' => 'Me', 'organization' => 'My organisation (a report)', 'global' => 'Everyone (a report)'][$owner] ?? $owner) }}</option>@endforeach
@@ -180,11 +188,11 @@ $readers = static function (?array $audience, array $names) use ($c, $e, $t, $ro
             <label class="{!! $c['field'] !!}" data-pf-show-when="kind:report">{{ $t('Tell readers') }}
                 <select class="{!! $c['select'] !!}" name="notify">
                     <option value="always">{{ $t('Every time') }}</option>
-                    <option value="relevant">{{ $t('Only when there is something new (a report)') }}</option>
+                    <option value="relevant"{!! $sel('notify', 'relevant') !!}>{{ $t('Only when there is something new (a report)') }}</option>
                 </select>
             </label>
-            <label class="{!! $c['field'] !!}" data-pf-show-when="kind:report"><input type="checkbox" name="email" value="1" checked> {{ $t('Email the report to me too') }}</label>
-            @if (!empty($this->templates))
+            <label class="{!! $c['field'] !!}" data-pf-show-when="kind:report"><input type="checkbox" name="email" value="1"{!! $ed === null || !empty($ed['email']) ? ' checked' : '' !!}> {{ $t('Email the report to me too') }}</label>
+            @if (!empty($this->templates) && $ed === null)
             <label class="{!! $c['field'] !!}">{{ $t('From a template') }}
                 <select class="{!! $c['select'] !!}" name="template">
                     <option value="">{{ $t('None') }}</option>
@@ -194,39 +202,42 @@ $readers = static function (?array $audience, array $names) use ($c, $e, $t, $ro
             @endif
         </div>
         <label class="{!! $c['field'] !!}">{{ $t('Title') }}
-            <input class="{!! $c['input'] !!}" name="title" maxlength="120">
+            <input class="{!! $c['input'] !!}" name="title" maxlength="120" value="{{ $val('title') }}">
         </label>
         <label class="{!! $c['field'] !!}">{{ $t('What to ask, or what to remind you of') }}
-            <textarea class="{!! $c['textarea'] !!}" name="prompt" rows="3"></textarea>
+            <textarea class="{!! $c['textarea'] !!}" name="prompt" rows="{!! $ed === null ? 3 : 8 !!}">{{ $val('prompt') }}</textarea>
         </label>
         <div class="{!! $c['row'] !!}">
             <label class="{!! $c['field'] !!}">{{ $t('How often') }}
                 <select class="{!! $c['select'] !!}" name="cadence">
-                    @foreach ((array) ($this->cadences ?? []) as $cadence)<option value="{{ $cadence }}"{!! $cadence === 'daily' ? ' selected' : '' !!}>{{ $t(['daily' => 'Every day', 'weekdays' => 'Monday to Friday', 'weekly' => 'Every week', 'monthly' => 'Every month', 'once' => 'Once', 'monthly_weekday' => 'A weekday of each month'][$cadence] ?? $cadence) }}</option>@endforeach
+                    @foreach ((array) ($this->cadences ?? []) as $cadence)<option value="{{ $cadence }}"{!! $sel('cadence', $cadence, 'daily') !!}>{{ $t(['daily' => 'Every day', 'weekdays' => 'Monday to Friday', 'weekly' => 'Every week', 'monthly' => 'Every month', 'once' => 'Once', 'monthly_weekday' => 'A weekday of each month'][$cadence] ?? $cadence) }}</option>@endforeach
                 </select>
             </label>
             <label class="{!! $c['field'] !!}" data-pf-show-when="cadence:daily weekdays weekly monthly monthly_weekday">{{ $t('At') }}
-                <input class="{!! $c['input'] !!}" type="time" name="at" value="08:00">
+                <input class="{!! $c['input'] !!}" type="time" name="at" value="{{ $val('at', '08:00') }}">
             </label>
             <label class="{!! $c['field'] !!}" data-pf-show-when="cadence:weekly monthly_weekday">{{ $t('Weekday') }}
                 <select class="{!! $c['select'] !!}" name="weekday">
-                    @foreach ($days as $number => $day)<option value="{!! $number !!}">{{ $t($day) }}</option>@endforeach
+                    @foreach ($days as $number => $day)<option value="{!! $number !!}"{!! ($ed['cadence'] ?? '') !== 'monthly' ? $sel('day', $number) : '' !!}>{{ $t($day) }}</option>@endforeach
                 </select>
             </label>
             <label class="{!! $c['field'] !!}" data-pf-show-when="cadence:monthly">{{ $t('Day of the month') }}
-                <input class="{!! $c['input'] !!}" type="number" name="monthday" min="1" max="28" value="1">
+                <input class="{!! $c['input'] !!}" type="number" name="monthday" min="1" max="28" value="{{ ($ed['cadence'] ?? '') === 'monthly' ? $val('day', 1) : 1 }}">
             </label>
             <label class="{!! $c['field'] !!}" data-pf-show-when="cadence:monthly_weekday">{{ $t('Which') }}
                 <select class="{!! $c['select'] !!}" name="nth">
-                    @foreach ($nths as $number => $nth)<option value="{!! $number !!}">{{ $t($nth) }}</option>@endforeach
+                    @foreach ($nths as $number => $nth)<option value="{!! $number !!}"{!! $sel('nth', $number) !!}>{{ $t($nth) }}</option>@endforeach
                 </select>
             </label>
             <label class="{!! $c['field'] !!}" data-pf-show-when="cadence:once">{{ $t('When, on your clock') }}
-                <input class="{!! $c['input'] !!}" type="datetime-local" name="run_at">
+                <input class="{!! $c['input'] !!}" type="datetime-local" name="run_at" value="{{ $val('run_at_local') }}">
             </label>
         </div>
         <p class="{!! $c['muted'] !!}">{{ $t('Times are on %s.', (string) ($this->timezone ?? 'UTC')) }}</p>
         @php echo (string) ($this->extras['form'] ?? ''); /* the controller's own fields, escaped by it */ @endphp
-        <div><button type="submit" class="{!! $c['btn'] !!}">{{ $t('Schedule') }}</button></div>
+        <div class="{!! $c['row'] !!}">
+            <button type="submit" class="{!! $c['btn'] !!}">{{ $ed === null ? $t('Schedule') : $t('Save') }}</button>
+            @if ($ed !== null)<a class="{!! $c['btnGhost'] !!}" href="{{ $u['page'] . '?task=' . (int) $ed['routine_id'] }}">{{ $t('Cancel') }}</a>@endif
+        </div>
     </form>
 </div>
