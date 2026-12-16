@@ -605,7 +605,8 @@ class TasksTest extends LlmTestCase
      * A scheduled run may take more rounds than the assistant gives a conversation: at least
      * `Conversations::SCHEDULED_ROUNDS`, or `chat.scheduled_rounds`. Nobody waits on it, and a
      * report that reads many figures needs them; the turn budget bounds its cost. A question asked
-     * in the conversation keeps the assistant's own count.
+     * in the conversation keeps the assistant's own count. And a run's first round must call a
+     * tool, where a question of the person's own may answer at once (FW-634).
      */
     #[DataProvider('databases')]
     public function testAScheduledRunHasMoreRoundsThanAConversation(string $type, string $host, int $port): void
@@ -639,7 +640,9 @@ class TasksTest extends LlmTestCase
         (new Conversations($assistant))->as(new Scope(7, null))->ask(null, 'And today?');
 
         // Assert — the run's second round could still call; the conversation's could not
+        $this->assertSame('required', $this->sent[0]['body']['tool_choice'], 'a scheduled run reads before it writes (FW-634)');
         $this->assertSame('auto', $this->sent[1]['body']['tool_choice'], 'a scheduled run goes on reading');
+        $this->assertSame('auto', $this->sent[3]['body']['tool_choice'], 'a question of the person\'s own may answer at once');
         $this->assertSame('none', $this->sent[4]['body']['tool_choice'], 'a conversation stops at its own count');
     }
 

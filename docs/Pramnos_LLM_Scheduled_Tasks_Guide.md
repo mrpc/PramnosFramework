@@ -129,6 +129,11 @@ needs an earlier run word for word reads the whole conversation. A run, ask or r
 where that is more. Nobody is waiting on it, and the turn budget (`turn_budget`), not the round
 count, is what bounds its cost.
 
+**A run reads before it writes.** A run's first round must call a tool (`tool_choice: required`,
+through `Client::readingFirst()`), for an ask and for a report. Without it, a model with earlier
+runs in its conversation can write today's report from their figures and read nothing. A provider
+that refuses `required` is asked again free to choose.
+
 **A run does not keep numbers its tools did not return.** When an ask's or a report's answer
 still gives numbers its tools did not bear out after being written again (`figures: untraced`, see
 the Tools guide), nobody is there to doubt it as it is read. What says them is left out

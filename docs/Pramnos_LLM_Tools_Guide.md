@@ -123,7 +123,9 @@ the answer gives must be one of these:
 A number that is none of these is said back to the model before the person reads it
 (`Client::FIGURES`), and the model writes the whole answer again: the figure a tool returned in
 place of each, or arithmetic on those figures; a tool called again for one they do not cover; and
-what no tool gives left out, never estimated. A number still not borne out after that is named
+what no tool gives left out, never estimated. An answer that called no tool must call one this
+time (`tool_choice: required`), since one told only to write again makes the numbers up again. A
+number still not borne out after that is named
 under the answer (`Client::UNTRACED`), or, in a scheduled run, left out (see the Scheduled Tasks
 guide). Only numbers are named: a name the check doubted is told to the model once, never listed
 as a number not found. A numeric result set aside

@@ -1040,6 +1040,36 @@ class ClientTest extends LlmTestCase
     }
 
     /**
+     * FW-634: a scheduled run's first round must call a tool (`readingFirst()`), or it writes
+     * today's report from an earlier run's figures without reading anything. And an answer that
+     * read nothing, corrected for its figures, must read this time: told only to write again, it
+     * makes the numbers up again.
+     */
+    public function testARunReadsFirstAndACorrectionOfAnAnswerThatReadNothingReads(): void
+    {
+        // Arrange — a run that reads; then a follow-up held to earlier figures that invents one
+        $this->answer([
+            [200, self::calls([['sales', []]])],
+            [200, self::says('Yesterday 52.')],
+            [200, self::says('Yesterday 52, today 62.')],
+            [200, self::calls([['sales', []]])],
+            [200, self::says('Yesterday 52, today 52.')],
+        ]);
+        $tools = ['sales' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (): string => '{"bookings":52}']];
+
+        // Act
+        $run    = (new Client(null, self::memoryLog()))->readingFirst()->askWithTools('', [['role' => 'user', 'content' => 'Today?']], $tools, 4);
+        $copied = (new Client(null, self::memoryLog()))->withFigures(['{"bookings":52}'])->askWithTools('', [['role' => 'user', 'content' => 'Today?']], $tools, 4);
+
+        // Assert
+        $this->assertTrue($run['ok']);
+        $this->assertSame('required', $this->sent[0]['body']['tool_choice'], 'the run reads before it writes');
+        $this->assertSame('auto', $this->sent[2]['body']['tool_choice'], 'a question of the person\'s own may answer at once');
+        $this->assertSame('required', $this->sent[3]['body']['tool_choice'], 'corrected, an answer that read nothing reads');
+        $this->assertSame('Yesterday 52, today 52.', $copied['reply']);
+    }
+
+    /**
      * FW-570: a tool called once does not always cover the question — two things asked together,
      * with only one's figures returned. The model is told it may call a tool again for what the
      * first one did not return, not only to recompute from what it already has.

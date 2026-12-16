@@ -715,7 +715,7 @@ class Conversations
         $sent = $zones->messages($turn, $semi, $messages);
         $onText = !$tagged || $this->onText === null ? $this->onText : fn (string $soFar) => ($this->onText)(Ending::strip(Acts::strip(Mood::strip($soFar))));
         $run  = function (\Pramnos\Llm\Client $client, array $sent) use ($prefix, $tools, $turn, $parallel, $onText, $figures): array {
-            $answer = $client->withFigures($figures)->onText($onText)->onTool($this->onTool)->cancelWhen($this->stopWhen)->inParallel($parallel)->answering($this->answerKey)->askWithTools(
+            $answer = $client->withFigures($figures)->readingFirst($this->scheduled)->onText($onText)->onTool($this->onTool)->cancelWhen($this->stopWhen)->inParallel($parallel)->answering($this->answerKey)->askWithTools(
                 $prefix,
                 $sent,
                 $tools,
@@ -723,7 +723,7 @@ class Conversations
                 $this->assistant->due($turn),
                 $this->verifier($turn, $tools)
             );
-            $client->withFigures([])->onText(null)->onTool(null)->cancelWhen(null)->inParallel(null)->answering(null);
+            $client->withFigures([])->readingFirst(false)->onText(null)->onTool(null)->cancelWhen(null)->inParallel(null)->answering(null);
 
             return $answer;
         };
@@ -946,7 +946,8 @@ class Conversations
         }
 
         $zones  = new ContextAssembler($this->assistant);
-        $answer = $client->askWithTools(
+        // A report reads today's figures before it writes (FW-634).
+        $answer = $client->readingFirst()->askWithTools(
             $zones->staticPrefix($turn),
             // Not the maker's memory: a shared report is read by others, and what the maker told
             // the assistant about themselves is not theirs to read.
@@ -955,6 +956,7 @@ class Conversations
             $this->rounds(),
             $due + $this->assistant->due($turn)
         );
+        $client->readingFirst(false);
 
         if (!$answer['ok']) {
             return self::refusal(isset($answer['limited']) ? 'limit' : 'provider', (string) $answer['says'])

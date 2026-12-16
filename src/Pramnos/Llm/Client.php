@@ -268,6 +268,9 @@ class Client
     /** @var list<string> What numeric tools returned earlier in the conversation ({@see withFigures()}) */
     private array $earlier = [];
 
+    /** Whether the answer must call a tool before it writes ({@see readingFirst()}). */
+    private bool $readFirst = false;
+
     /**
      * What numeric tools returned earlier in the conversation, for an answer that calls none: its
      * numbers are held to those too, once it gives one of them — a follow-up about the same
@@ -279,6 +282,19 @@ class Client
     public function withFigures(array $results): static
     {
         $this->earlier = array_values(array_map('strval', $results));
+
+        return $this;
+    }
+
+    /**
+     * Whether the answer's first round must call a tool (`tool_choice: required`) — a scheduled
+     * run, which otherwise can write today's report from an earlier run's figures in its
+     * conversation without reading anything (FW-634). A provider that does not take `required`
+     * is asked again free to choose.
+     */
+    public function readingFirst(bool $on = true): static
+    {
+        $this->readFirst = $on;
 
         return $this;
     }
@@ -552,7 +568,7 @@ class Client
         $priced   = true;
         $calls    = [];
         $verified = false;
-        $mustCall = false;
+        $mustCall = $this->readFirst && $tools !== [];
         // What the numeric tools returned, the answer's numbers held to them; whether it was told once.
         $figures  = [];
         // What the answer's other tools returned: a source for its numbers too, once they are held (FW-632).
@@ -877,6 +893,9 @@ class Client
             }
             if ($untraced !== [] && !$figured && !$over) {
                 $figured    = true;
+                // An answer that read nothing, told to write again, can only make the numbers up
+                // again: this time it reads first (FW-634).
+                $mustCall   = $calls === [] && $tools !== [];
                 // FW-631: a model told to call a tool again for a result set aside writes numbers of
                 // its own instead. The results are already here, as they were: put back, not asked for.
                 foreach ($asideNumeric as $i => $content) {
