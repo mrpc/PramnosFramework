@@ -76,6 +76,9 @@ final class Providers
             // The one figure that is not an estimate: DeepSeek publishes what is left.
             'balance_path'  => '/user/balance',
             'token_param'   => 'max_tokens',
+            // A report of a few sections passes 2,000, and was cut and asked to go on every run
+            // (FW-641). Only what is written is paid for; deepseek-flash writes up to 384K.
+            'default_max_tokens' => 16000,
             // `thinking: {type: disabled}` is how DeepSeek switches reasoning off.
             'reasoning_param' => 'thinking',
             'supports_temperature' => true,

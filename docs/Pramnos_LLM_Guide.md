@@ -136,7 +136,11 @@ connection that may receive it.
 When a model stops at its token budget with text already written (`finish_reason: length`), the
 client asks it to continue where it stopped, up to twice (`Client::CONTINUATIONS`), and joins the
 parts. A continuation that starts the answer again is not appended (the longer one stands), and
-one that repeats the end of what came before has that overlap taken off. Still cut off after that, the answer is kept with a line under it saying so and returned
+one that repeats the end of what came before has that overlap taken off. One that first says it is
+going on and then writes again from a line already written (a table from its heading) has those
+words left out, and its rewrite replaces what followed that line. The match is 120 characters, so
+it takes in a table's first row: a second table under the same heading is appended as a new one.
+The continuation is asked not to say that it goes on (`Client::CONTINUE`). Still cut off after that, the answer is kept with a line under it saying so and returned
 with `truncated: true` — a scheduled report is never emailed stopping mid-sentence as though it
 were whole. Raise the budget in the AI settings for longer answers.
 
@@ -197,7 +201,8 @@ What an entry can say: `label`, `base_url`, `api_key_url`, `models_path`, `balan
 `token_param` (`max_tokens` or `max_completion_tokens` — the wrong one is a 400),
 `reasoning_param` (`thinking` for DeepSeek's switch, `effort` with `reasoning_models` and
 `efforts` for OpenAI-style), `supports_temperature`, `cache_key_param`, `model_pattern` (which of
-`/models` are chat models), `default_model`, `default_max_tokens` (the answer budget when nothing sets one; 2 000), `models` (the curated list and what each is for),
+`/models` are chat models), `default_model`, `default_max_tokens` (the answer budget when nothing sets one; 2 000, and 16 000 for DeepSeek and
+Anthropic, whose answers are paid by what they write and whose reports pass 2 000), `models` (the curated list and what each is for),
 `requires_consent` and `place`, and `transport` — a `Pramnos\Llm\Transport\Transport` class for a
 provider that does not speak the OpenAI shape.
 

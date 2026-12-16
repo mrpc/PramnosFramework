@@ -116,7 +116,8 @@ class Client
 
     /** Said to ask for the rest of an answer that was cut off. */
     public const CONTINUE = 'Your answer was cut off at the length limit. Continue exactly where it stopped — '
-        . 'mid-word if need be — without repeating anything or starting again.';
+        . 'mid-word if need be — without repeating anything or starting again, and without saying that you continue: '
+        . 'your words are put straight after the cut.';
 
     /** Put under an answer still cut off after asking for the rest. */
     public const CUT_OFF = 'The answer was cut off at the model\'s length limit; raise the token budget in the AI settings for longer answers.';
@@ -1225,6 +1226,9 @@ class Client
      * where it stopped, and a model does not always: one that starts the answer again is not
      * appended to it — the longer of the two stands — and one that says again the end of what
      * came before has that overlap taken off (FW-635: a report stored with its first half twice).
+     * One that says a word about going on and then writes again from a line already written — a
+     * table from its heading — has those words left out and replaces what follows that line
+     * (FW-641: "| Επαγγ Λοιπόν, συνεχίζω από εκεί που κόπηκα…" inside a table row).
      *
      * @param list<string> $parts
      */
@@ -1238,6 +1242,9 @@ class Client
             } elseif (str_starts_with($text, $start)) {
                 // Started again: whichever went further.
                 $text = mb_strlen(ltrim($part)) > mb_strlen($text) ? ltrim($part) : $text;
+            } elseif (($at = self::rewrittenFrom($text, $part)) !== null) {
+                // Written again from a line already written: the rewrite stands from there.
+                $text = mb_substr($text, 0, $at[0]) . mb_substr($part, $at[1]);
             } else {
                 $overlap = 0;
                 for ($k = min(500, mb_strlen($part), mb_strlen($text)); $k >= 20; $k--) {
@@ -1251,6 +1258,38 @@ class Client
         }
 
         return $text;
+    }
+
+    /**
+     * Where a continuation writes again from a line already written: `[where in the text, where in
+     * the part]`, or null. Looked for at the start of each of the part's first lines (what comes
+     * before is the model saying it goes on), matched by 120 characters with ten letters among
+     * them at the start of a line of the text, its last such line. That long, the match carries a
+     * table's first row as well as its heading and rule: a second table under the same heading is
+     * a new one, not the first written again.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    private static function rewrittenFrom(string $text, string $part): ?array
+    {
+        $from = 0;
+        for ($line = 0; $line < 8 && $from < mb_strlen($part); $line++) {
+            $anchor = mb_substr(ltrim(mb_substr($part, $from)), 0, 120);
+            $start  = $from + mb_strlen(mb_substr($part, $from)) - mb_strlen(ltrim(mb_substr($part, $from)));
+            if (mb_strlen($anchor) === 120 && preg_match_all('/\p{L}/u', $anchor) >= 10) {
+                $at = mb_strrpos("\n" . $text, "\n" . $anchor);
+                if ($at !== false) {
+                    return [$at, $start];
+                }
+            }
+            $next = mb_strpos($part, "\n", $from);
+            if ($next === false) {
+                break;
+            }
+            $from = $next + 1;
+        }
+
+        return null;
     }
 
     /**

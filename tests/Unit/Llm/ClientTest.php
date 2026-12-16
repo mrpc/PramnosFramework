@@ -51,7 +51,7 @@ class ClientTest extends LlmTestCase
         $this->assertSame('https://api.deepseek.com/chat/completions', $this->sent[0]['url']);
         $body = $this->sent[0]['body'];
         $this->assertSame('deepseek-flash', $body['model']);
-        $this->assertSame(2000, $body['max_tokens']);
+        $this->assertSame(16000, $body['max_tokens'], 'DeepSeek\'s default output budget');
         $this->assertSame(['type' => 'disabled'], $body['thinking']);
         $this->assertSame(['role' => 'system', 'content' => 'Be brief.'], $body['messages'][0]);
         $this->assertCount(1, $log->entries);
@@ -1104,6 +1104,34 @@ class ClientTest extends LlmTestCase
 
         // Assert
         $this->assertSame($start . 'with rows and the end.', $answer['reply'], 'once, and the overlap taken off');
+    }
+
+    /**
+     * FW-641: a continuation that says it goes on and writes a table again from its heading has
+     * those words left out, and the table rewritten replaces the one cut — no seam inside a row. A
+     * second table under the same heading is a new one: appended, not taken for the first. And
+     * DeepSeek's answers are not cut at 2,000 tokens: its default output budget is 16,000.
+     */
+    public function testAContinuationThatRewritesATableHasNoSeam(): void
+    {
+        // Arrange — a report cut inside a table row; a continuation with a lead-in and the table again
+        $head  = "| Επαγγελματίες | Πληρωμές | Ποσό |\n|---|---|---|\n| Ελλάδα, νταντάδες και παιδαγωγοί | 43 | €1.173,10 |\n";
+        $intro = "## Πληρωμές χθες\n\nΟι πληρωμές της ημέρας ανά αγορά:\n\n";
+        $this->answer([
+            [200, self::says($intro . $head . '| Ηνωμένο Βασίλειο | 1 | €4', finish: 'length')],
+            [200, self::says("Λοιπόν, συνεχίζω από εκεί που κόπηκα (μέσα στον πίνακα):\n\n" . $head . "| Ηνωμένο Βασίλειο | 1 | €49,00 |\n\nΤέλος.")],
+            [200, self::says($intro . $head, finish: 'length')],
+            [200, self::says("\n" . str_replace('43 | €1.173,10', '12 | €300,00', $head) . "\nΤέλος.")],
+        ]);
+
+        // Act
+        $joined = (new Client(null, self::memoryLog()))->ask('', [['role' => 'user', 'content' => 'Χθες;']]);
+        $second = (new Client(null, self::memoryLog()))->ask('', [['role' => 'user', 'content' => 'Χθες;']]);
+
+        // Assert
+        $this->assertSame($intro . $head . "| Ηνωμένο Βασίλειο | 1 | €49,00 |\n\nΤέλος.", $joined['reply'], 'no lead-in, one table');
+        $this->assertSame($intro . $head . "\n" . str_replace('43 | €1.173,10', '12 | €300,00', $head) . "\nΤέλος.", $second['reply'], 'a second table stays');
+        $this->assertSame(16000, $this->sent[0]['body']['max_tokens'], 'DeepSeek\'s default budget');
     }
 
     /**
