@@ -135,7 +135,8 @@ connection that may receive it.
 
 When a model stops at its token budget with text already written (`finish_reason: length`), the
 client asks it to continue where it stopped, up to twice (`Client::CONTINUATIONS`), and joins the
-parts. Still cut off after that, the answer is kept with a line under it saying so and returned
+parts. A continuation that starts the answer again is not appended (the longer one stands), and
+one that repeats the end of what came before has that overlap taken off. Still cut off after that, the answer is kept with a line under it saying so and returned
 with `truncated: true` — a scheduled report is never emailed stopping mid-sentence as though it
 were whole. Raise the budget in the AI settings for longer answers.
 

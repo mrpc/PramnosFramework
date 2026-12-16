@@ -50,21 +50,4 @@ class RoutineReadySubjectTest extends LlmTestCase
         $this->assertStringContainsString('Done.', $body);
         $this->assertStringContainsString('data-pf-chart', $page, 'a page still draws the chart');
     }
-
-    /**
-     * FW-631, FW-632: a run that worked, with numbers left out as its tools did not return them,
-     * tells its owner which — on the bell and in the push — instead of a plain "ready"; one that
-     * left nothing out is ready as before.
-     */
-    public function testARunThatLeftNumbersOutSaysWhich(): void
-    {
-        // Arrange
-        $leftOut = new RoutineReady('Payments', true, '55, 767,10', '/r/1');
-        $plain   = new RoutineReady('Payments', true, '', '/r/1');
-
-        // Act / Assert
-        $this->assertSame('Payments is ready. Left out, as its tools did not return them: 55, 767,10.', $leftOut->toDatabase(null)['message']);
-        $this->assertSame('Ready. Left out, as its tools did not return them: 55, 767,10.', $leftOut->toPush(null)['body']);
-        $this->assertSame('Payments is ready.', $plain->toDatabase(null)['message']);
-    }
 }

@@ -1070,6 +1070,28 @@ class ClientTest extends LlmTestCase
     }
 
     /**
+     * FW-635: a continuation that starts the answer again is not appended to it — the longer one
+     * stands — and one that says again the end of what came before loses that overlap. A report
+     * was stored with its first half twice.
+     */
+    public function testAContinuationThatStartsAgainIsNotAppended(): void
+    {
+        // Arrange — a cut answer; the "continuation" repeats it from the start; then the real rest
+        $start = 'Yesterday, Tuesday: forty three payments in all, and here is the long table that follows ';
+        $this->answer([
+            [200, self::says($start . 'with rows', finish: 'length')],
+            [200, self::says($start . 'with rows', finish: 'length')],
+            [200, self::says('that follows with rows and the end.')],
+        ]);
+
+        // Act
+        $answer = (new Client(null, self::memoryLog()))->ask('', [['role' => 'user', 'content' => 'Yesterday?']]);
+
+        // Assert
+        $this->assertSame($start . 'with rows and the end.', $answer['reply'], 'once, and the overlap taken off');
+    }
+
+    /**
      * FW-570: a tool called once does not always cover the question — two things asked together,
      * with only one's figures returned. The model is told it may call a tool again for what the
      * first one did not return, not only to recompute from what it already has.

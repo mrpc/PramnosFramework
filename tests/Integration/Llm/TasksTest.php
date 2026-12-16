@@ -511,14 +511,14 @@ class TasksTest extends LlmTestCase
     }
 
     /**
-     * FW-631, FW-632: a scheduled run whose numbers its tools still do not bear out after it was
-     * asked again does not keep them — nobody reads it as it is written. The sentence that says
-     * one is left out, the line under the answer too, and no warning takes their place; its owner
-     * is told what was left out. The same for an ask and for a report — even a report that tells
-     * only when something changed, and judged nothing did: its owner is told all the same.
+     * FW-635: a scheduled run whose numbers its tools still do not bear out after it was written
+     * again shows its reader no warning — not the line under the answer, not a notice that it was
+     * not reliable — and nothing of it is cut. The numbers are kept for the developers, on the
+     * message and on the run (`extra.untraced`). The same for an ask and for a report; a report
+     * that judged nothing new tells nobody.
      */
     #[DataProvider('databases')]
-    public function testAScheduledRunLeavesOutNumbersItsToolsDidNotReturn(string $type, string $host, int $port): void
+    public function testAScheduledRunShowsNoWarningAndKeepsTheUntracedNumbersForDevelopers(string $type, string $host, int $port): void
     {
         // Arrange — a numeric sales tool that returns 43; a model that adds 55 new ones, twice, per run
         $this->connectDatabase($type, $host, $port);
@@ -545,14 +545,17 @@ class TasksTest extends LlmTestCase
         $this->due($report['routine_id']);
         $tasks->runDue(time());
 
-        // Assert — the ask's stored answer: the sentence with 55 left out, and the line under it
-        $said = (string) $this->db->queryBuilder()->table('assist.chat_messages')->where('role', 'assistant')
-            ->orderBy('message_id', 'desc')->first()->fields['content'];
-        $this->assertSame('Yesterday: 43 bookings.', $said);
+        // Assert — the ask's stored answer, whole, without the line under it; the numbers in extra
+        $said = $this->db->queryBuilder()->table('assist.chat_messages')->where('role', 'assistant')
+            ->orderBy('message_id', 'desc')->first()->fields;
+        $this->assertSame('Yesterday: 43 bookings. Of them 55 new.', (string) $said['content']);
+        $this->assertSame(['55'], json_decode((string) $said['extra'], true)['untraced']);
         // The report's run, the same.
-        $this->assertSame('Yesterday: 43 bookings.', $tasks->runs($report['routine_id'])[0]['content']);
-        // Its owner told of each: it worked, and these are the numbers left out.
-        $this->assertSame([[7, true, '55'], [7, true, '55']], array_map(static fn (array $d): array => [$d[0], $d[1]->ok, $d[1]->why], $tasks->delivered));
+        $run = $tasks->runs($report['routine_id'])[0];
+        $this->assertSame('Yesterday: 43 bookings. Of them 55 new.', $run['content']);
+        $this->assertSame(['55'], $run['extra']['untraced'] ?? json_decode((string) ($run['extra'] ?? '{}'), true)['untraced']);
+        // Its owner told of the ask as of any run; the report that judged nothing new, nobody.
+        $this->assertSame([[7, true, '']], array_map(static fn (array $d): array => [$d[0], $d[1]->ok, $d[1]->why], $tasks->delivered));
     }
 
     /**

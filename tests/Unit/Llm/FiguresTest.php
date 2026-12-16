@@ -339,22 +339,25 @@ class FiguresTest extends TestCase
     }
 
     /**
-     * FW-632: what says a number no tool bore out is left out of an answer nobody reads as it is
-     * written — the sentence, or the table's row, that holds it as written ("23" is not "23,39"),
-     * and a line left empty. A word in the list is not a number, and takes nothing out.
+     * FW-635: numbering, dates and labels are not figures — a section's number behind markdown
+     * ("**1.", "### 2)"), a range of days ("1–15/12"), a date in a table's cell, and a chart's
+     * labels, years among them. A chart's data values are figures, and a wrong one is still named.
      */
-    public function testWithoutLeavesOutWhatSaysTheNumbers(): void
+    public function testNumberingDatesAndChartLabelsAreNotFigures(): void
     {
         // Arrange
-        $text = "Yesterday 43 bookings. Of them 19 new. Renewals 23,39.\n\n| Kind | Count |\n|---|---|\n| New | 19 |\n| Old | 24 |\n\nOnly 19.";
+        $report = '{"bookings":[43,50]}';
+        $text   = "**1. Yesterday**\n### 2) The days\n\nFor 1–15/12: 43.\n\n| Day | Bookings |\n|---|---|\n| Τρίτη 15/12/2026 | 43 |\n| 8/12 | 50 |\n\n"
+            . "```chart\n{\"type\":\"bar\",\"labels\":[2025,\"2026\",\"15/12\"],\"series\":[{\"name\":\"2026\",\"data\":[43,50]}]}\n```";
+        $wrong  = "```chart\n{\"type\":\"bar\",\"labels\":[2025,2026],\"series\":[{\"name\":\"2026\",\"data\":[43,61]}]}\n```";
 
         // Act
-        $kept = Figures::without($text, ['19', 'Βέροια']);
-        $none = Figures::without($text, ['Βέροια']);
+        $clean = Figures::untraced($text, [$report]);
+        $named = Figures::untraced($wrong, [$report]);
 
         // Assert
-        $this->assertSame("Yesterday 43 bookings. Renewals 23,39.\n\n| Kind | Count |\n|---|---|\n| Old | 24 |", $kept);
-        $this->assertSame($text, $none, 'a word is not a number');
+        $this->assertSame([], $clean);
+        $this->assertSame(['61'], $named, 'a chart\'s data value is a figure');
     }
 
     /**

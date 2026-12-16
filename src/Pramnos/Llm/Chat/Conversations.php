@@ -815,6 +815,7 @@ class Conversations
             // With moods on, `mood` is always there — null when nothing is felt — so a reader tells
             // "no mood" from "a backend without moods".
             array_filter(['steps' => $steps, 'stopped' => $stopped, 'source' => $this->console ? 'console' : null, 'corrected' => $this->corrected ?? (isset($answer['figures']) ? 'figures' : null),
+                'untraced' => self::untracedOf($answer)['untraced'] ?? null,
                 'mode' => Work::in($turn->tags) ? Work::MODE : null, 'malformed' => $malformed ?: null, 'capability_gap' => $gap ?: null]) + ($mood === null ? [] : ['mood' => $feels])
             + ($acts ? ['act' => Acts::act($reply), 'wear' => Acts::worn($reply)] : [])
             + ($ending && Ending::ends($reply) ? ['ended' => true] : [])
@@ -841,25 +842,22 @@ class Conversations
     }
 
     /**
-     * A scheduled run's answer whose numbers are still not borne out by what its tools returned
-     * after it was written again ({@see Client::UNTRACED}): nobody is there to doubt it as it is
-     * read, so what says them is left out ({@see Figures::without()}) — a sentence, a table's row
-     * — rather than kept under a warning (FW-632). Its owner is told what was left out.
+     * A scheduled run's answer, without the line the figures check puts under an answer whose
+     * numbers it could not trace ({@see Client::UNTRACED}): a run's reader is shown no warning
+     * (FW-635). The numbers are kept for the developers instead — the message's and the run's
+     * `extra.untraced`.
      *
      * @param array<string, mixed> $answer As {@see Client::askWithTools()} answers
      */
     private static function doubtful(string $reply, array $answer): string
     {
         $numbers = self::untracedOf($answer)['untraced'] ?? [];
-        if ($numbers === []) {
-            return $reply;
-        }
 
-        return \Pramnos\Llm\Figures::without(trim(str_replace('_' . sprintf(Client::UNTRACED, implode(', ', $numbers)) . '_', '', $reply)), $numbers);
+        return $numbers === [] ? $reply : trim(str_replace('_' . sprintf(Client::UNTRACED, implode(', ', $numbers)) . '_', '', $reply));
     }
 
     /**
-     * The numbers an answer left untraced, for a scheduled run to tell its owner of; nothing when none.
+     * The numbers an answer left untraced, kept on its message and its run for the developers; nothing when none.
      *
      * @param array<string, mixed> $answer
      * @return array{untraced?: list<string>}

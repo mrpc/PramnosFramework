@@ -2011,8 +2011,6 @@ return [
     '%s could not be made: %s' => 'Το «%s» δεν ολοκληρώθηκε: %s',
     'Your scheduled report is ready.' => 'Η προγραμματισμένη αναφορά σας είναι έτοιμη.',
     'It could not be made: %s' => 'Δεν ολοκληρώθηκε: %s',
-    '%s is ready. Left out, as its tools did not return them: %s.' => 'Το «%s» είναι έτοιμο. Παραλείφθηκαν, γιατί δεν τα επέστρεψαν τα εργαλεία του: %s.',
-    'Ready. Left out, as its tools did not return them: %s.' => 'Έτοιμο. Παραλείφθηκαν, γιατί δεν τα επέστρεψαν τα εργαλεία: %s.',
     'Open it, and ask about it' => 'Ανοίξτε την και ρωτήστε σχετικά',
     'Email the report to me too' => 'Στείλτε μου και την αναφορά με email',
     'Read only.' => 'Μόνο για ανάγνωση.',

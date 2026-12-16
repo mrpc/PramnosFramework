@@ -12,9 +12,7 @@ use Pramnos\Notification\NotificationInterface;
  * In the person's notifications, as a push where they have a browser subscribed, and — the report
  * itself — by email to a reader whose subscription asks for it
  * ({@see channels()}, `'llm' => ['chat' => ['notify_via' => …]]`). An application replaces it with `'llm' => ['chat' => ['routine_notification' => …]]`, a class
- * constructed the same way: title, whether it worked, why not — or, for one that worked, the
- * numbers left out of it as its tools did not bear them out (FW-631, FW-632), empty otherwise —
- * and the link to the answer.
+ * constructed the same way: title, whether it worked, why not, and the link to the answer.
  */
 class RoutineReady implements NotificationInterface
 {
@@ -133,12 +131,7 @@ class RoutineReady implements NotificationInterface
     public function toDatabase(mixed $notifiable): array
     {
         return [
-            'message' => match (true) {
-                !$this->ok          => self::t('%s could not be made: %s', $this->title, $this->why),
-                // Made, with numbers its tools did not return: `why` lists them.
-                $this->why !== ''   => self::t('%s is ready. Left out, as its tools did not return them: %s.', $this->title, $this->why),
-                default             => self::t('%s is ready.', $this->title),
-            },
+            'message' => $this->ok ? self::t('%s is ready.', $this->title) : self::t('%s could not be made: %s', $this->title, $this->why),
             'url'     => $this->link,
         ];
     }
@@ -148,11 +141,7 @@ class RoutineReady implements NotificationInterface
     {
         return [
             'title' => mb_substr($this->title, 0, 90),
-            'body'  => match (true) {
-                !$this->ok        => mb_substr(self::t('It could not be made: %s', $this->why), 0, 180),
-                $this->why !== '' => mb_substr(self::t('Ready. Left out, as its tools did not return them: %s.', $this->why), 0, 180),
-                default           => self::t('Your scheduled report is ready.'),
-            },
+            'body'  => $this->ok ? self::t('Your scheduled report is ready.') : mb_substr(self::t('It could not be made: %s', $this->why), 0, 180),
             'url'   => $this->pushLink($notifiable, $this->link),
             // One per routine: this morning's replaces yesterday's.
             'tag'   => 'routine-' . substr(md5($this->title), 0, 8),

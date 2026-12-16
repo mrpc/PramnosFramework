@@ -126,8 +126,8 @@ place of each, or arithmetic on those figures; a tool called again for one they 
 what no tool gives left out, never estimated. An answer that called no tool must call one this
 time (`tool_choice: required`), since one told only to write again makes the numbers up again. A
 number still not borne out after that is named
-under the answer (`Client::UNTRACED`), or, in a scheduled run, left out (see the Scheduled Tasks
-guide). Only numbers are named: a name the check doubted is told to the model once, never listed
+under the answer (`Client::UNTRACED`). A scheduled run shows no such line, and the numbers are
+kept in `extra.untraced` (see the Scheduled Tasks guide). Either way the message keeps them there. Only numbers are named: a name the check doubted is told to the model once, never listed
 as a number not found. A numeric result set aside
 to make room is put back, as it was, before the model writes the answer again, so the correction
 never depends on the model calling for it. The result of
@@ -136,8 +136,10 @@ A conversation's message keeps `corrected: figures` for the review.
 
 - Numbers are read as written: `1.234,5` and `1,234.5` both work, to the precision written. A
   round hundred or more ("about 1,200") passes within 5%.
-- Not checked: dates and times, a year, a list's own numbering, and the numbers in the question
-  and in the call's arguments.
+- Not checked: dates and times, a range of days (`1–15/12`), a year, a list's or a section's own
+  numbering (`1.`, `**2.`, `### 3)`), and the numbers in the question and in the call's arguments.
+- In a chart block, the data values are figures. Its `labels`, and any number written as a string
+  (`"2026"`, `"15/12"`), are not.
 - A JSON result is read as data. Any other text is read by its numbers alone, so it gets no
   column totals.
 - A fenced code block in the answer itself (a chart's JSON, say) is read as JSON too, exactly —

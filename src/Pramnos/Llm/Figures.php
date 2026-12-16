@@ -41,6 +41,8 @@ final class Figures
 {
     /** Dates and times, in the forms a tool and a model write them: not figures. */
     private const DATES = '~\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?'
+        // A range of days: 1–15/12, 8-14/12/2026 (FW-635).
+        . '|\b\d{1,2}\s*[–—-]\s*\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b'
         . '|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\b\d{1,2}/\d{1,2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b~u';
 
     /** A number as written: 1.234,5 or 1,234.5 or 41; not part of a word (Q3, 3rd). */
@@ -56,8 +58,8 @@ final class Figures
         'Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Μαΐου', 'Ιούνιος', 'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος',
         'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'];
 
-    /** A list's own numbering, at the start of a line: "1. ", "2) ". */
-    private const NUMBERING = '~^\s*\d+[.)]\s~mu';
+    /** A list's or a section's own numbering, at the start of a line, behind any markdown: "1. ", "**2.", "### 3)". */
+    private const NUMBERING = '~^[\s*#>_-]*\d+[.)](?=[\s*_]|$)~mu';
 
     /** A fenced code block: ` ```lang\n...\n``` ` or bare ` ```...``` `. */
     private const FENCED = '~```[^\n`]*\n(.*?)\n?```~su';
@@ -183,35 +185,6 @@ final class Figures
     }
 
     /**
-     * A text without what says these numbers: each table row, or each sentence, that holds one
-     * of them as written — "23" is not "23,39" — and a line left with nothing in it. For an answer
-     * nobody reads as it is written (a scheduled run): a number no tool bore out is not kept.
-     *
-     * @param list<string> $numbers As {@see untraced()} answers them
-     */
-    public static function without(string $text, array $numbers): string
-    {
-        $numbers = array_values(array_filter($numbers, static fn (string $one): bool => preg_match('~\d~', $one) === 1));
-        if ($numbers === []) {
-            return $text;
-        }
-        $says = '~(?<![\p{L}\d.,])(?:' . implode('|', array_map(static fn (string $n): string => preg_quote($n, '~'), $numbers)) . ')(?!\d|[.,]\d)~u';
-        $kept = [];
-        foreach (explode("\n", $text) as $line) {
-            if (preg_match($says, $line) !== 1) {
-                $kept[] = $line;
-            } elseif (preg_match(self::TABLE_ROW, $line) !== 1) {
-                $sentences = array_filter(preg_split('~(?<=[.!?;])\s+~u', $line) ?: [], static fn (string $s): bool => preg_match($says, $s) !== 1);
-                if (trim(implode(' ', $sentences)) !== '') {
-                    $kept[] = implode(' ', $sentences);
-                }
-            }
-        }
-
-        return trim((string) preg_replace("~\n{3,}~", "\n\n", implode("\n", $kept)));
-    }
-
-    /**
      * The numbers inside every fenced code block of a text that none of the known figures bears
      * out — each block's own JSON read exactly, the same way {@see figures()} reads a tool's
      * result, with no thousands-grouping ambiguity to misparse. A block that is not valid JSON
@@ -334,8 +307,13 @@ final class Figures
      */
     private static function leaves(array $node, array &$out): void
     {
-        foreach ($node as $value) {
-            if (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value))) {
+        foreach ($node as $key => $value) {
+            // A chart's labels, and a number written as a string ("2026", "15/12"), are labels,
+            // not figures; its data values are (FW-635).
+            if ($key === 'labels') {
+                continue;
+            }
+            if (is_int($value) || is_float($value)) {
                 $out[] = (float) $value;
             } elseif (is_array($value)) {
                 self::leaves($value, $out);

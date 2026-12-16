@@ -134,13 +134,13 @@ through `Client::readingFirst()`), for an ask and for a report. Without it, a mo
 runs in its conversation can write today's report from their figures and read nothing. A provider
 that refuses `required` is asked again free to choose.
 
-**A run does not keep numbers its tools did not return.** When an ask's or a report's answer
-still gives numbers its tools did not bear out after being written again (`figures: untraced`, see
-the Tools guide), nobody is there to doubt it as it is read. What says them is left out
-(`Figures::without()`): the sentence, or the table row, holding one of them as written, and the
-line the check puts under an answer. No warning takes its place. The task's owner is told what
-was left out, even for a `relevant` report that judged nothing new. The notification class gets
-`ok` true and the numbers as its third argument, which is empty for an ordinary run.
+**A run shows no warning about its figures.** The figures check corrects a run as it corrects any
+answer: the model writes again with the results in front of it and a tool call required where it
+read nothing (see the Tools guide). If numbers are still not borne out after that, the run is kept
+whole, without the line the check puts under an answer, and its owner is told as for any run.
+Readers lose trust in a report that carries warnings, and a warning does not make a number
+right. The numbers are kept for the developers instead, in the message's and the run's
+`extra.untraced`.
 
 **"Run now"** — the scheduled page's button, or `POST /chat/routines/{id}/run` — goes to the
 worker, as a question in Ask does, whatever `task_queue` says (`Routines::runNow()`). The API

@@ -640,7 +640,7 @@ class Client
 
             $entry = $this->entry($systemPrompt, $messages, (string) $payload['model'], $context);
 
-            $this->shown     = implode('', $parts);
+            $this->shown     = self::joined($parts);
             // What the provider counts as the prompt, against the characters sent: how many tokens a character is.
             $sentChars       = self::chars($payload['messages']);
             $startedAt       = microtime(true);
@@ -863,7 +863,7 @@ class Client
                 continue;
             }
             $truncated = $finish === 'length';
-            $reply     = ($parts === [] ? $reply : rtrim(implode('', [...$parts, $raw]))) . ($truncated ? "\n\n_" . self::CUT_OFF . '_' : '');
+            $reply     = ($parts === [] ? $reply : rtrim(self::joined([...$parts, $raw]))) . ($truncated ? "\n\n_" . self::CUT_OFF . '_' : '');
             $parts     = [];
 
             $answer = implode("\n\n", [...$said, $reply]);
@@ -1155,6 +1155,39 @@ class Client
         }
 
         return [$result, $moved];
+    }
+
+    /**
+     * The parts of an answer cut off at the length limit, joined. A continuation is asked to go on
+     * where it stopped, and a model does not always: one that starts the answer again is not
+     * appended to it — the longer of the two stands — and one that says again the end of what
+     * came before has that overlap taken off (FW-635: a report stored with its first half twice).
+     *
+     * @param list<string> $parts
+     */
+    private static function joined(array $parts): string
+    {
+        $text = '';
+        foreach ($parts as $part) {
+            $start = mb_substr(ltrim($part), 0, 80);
+            if ($text === '' || mb_strlen($start) < 20) {
+                $text .= $text === '' ? ltrim($part) : $part;
+            } elseif (str_starts_with($text, $start)) {
+                // Started again: whichever went further.
+                $text = mb_strlen(ltrim($part)) > mb_strlen($text) ? ltrim($part) : $text;
+            } else {
+                $overlap = 0;
+                for ($k = min(500, mb_strlen($part), mb_strlen($text)); $k >= 20; $k--) {
+                    if (str_ends_with($text, mb_substr($part, 0, $k))) {
+                        $overlap = $k;
+                        break;
+                    }
+                }
+                $text .= mb_substr($part, $overlap);
+            }
+        }
+
+        return $text;
     }
 
     /**
