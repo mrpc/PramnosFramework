@@ -989,9 +989,11 @@ class Client
                 // Stopped researching at the turn budget.
                 'over_budget' => $over,
                 // How many rounds it took, and whether the last was the forced one: told to
-                // answer with no tool left to call, rather than done researching.
+                // answer with no tool left to call, rather than done researching. Not after a
+                // correction: its few rounds are a rewrite's, ending as they were meant to, not
+                // research cut short (FW-637).
                 'rounds'   => $round,
-                'out_of_rounds' => !$over && $tools !== [] && $round === $rounds && $round > 1,
+                'out_of_rounds' => !$over && $tools !== [] && $round === $rounds && $round > 1 && $rejected === null,
                 'tags'     => $this->tags(),
                 'provider' => $this->connection->provider(),
             ] + ($figured || $untraced !== [] ? ['figures' => $untraced !== [] ? 'untraced' : 'corrected', 'untraced' => $untraced] : [])

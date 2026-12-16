@@ -1177,6 +1177,38 @@ class ClientTest extends LlmTestCase
     }
 
     /**
+     * FW-637: `out_of_rounds` says research was cut short — the model told to answer with tools it
+     * still wanted. A rewrite after a correction ends on its last round by design (the correction
+     * gives it only a few), and an application read it as an unfinished answer.
+     */
+    public function testARewriteOnTheLastRoundAfterACorrectionIsNotOutOfRounds(): void
+    {
+        // Arrange — "saved", rejected by the verifier; the rewrite calls twice and answers on its
+        // forced last round. Then research that still calls a tool when the rounds end.
+        $this->answer([
+            [200, self::says('I saved it.')],
+            [200, self::calls([['save', []]])],
+            [200, self::calls([['save', []]])],
+            [200, self::says('Saved.')],
+            [200, self::calls([['save', []]])],
+            [200, self::calls([['save', []]])],
+            [200, self::says('Saved, as far as I got.')],
+        ]);
+        $tools  = ['save' => ['description' => '', 'parameters' => [], 'run' => static fn (): string => 'saved']];
+        $verify = static fn (string $reply, array $calls): ?string => $calls === [] ? 'Nothing was saved: call save.' : null;
+
+        // Act
+        $corrected = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'x']], $tools, 6, [], $verify);
+        $cut       = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'x']], $tools, 3);
+
+        // Assert
+        $this->assertSame('none', $this->sent[3]['body']['tool_choice'], 'the rewrite answered on the forced last round');
+        $this->assertSame('Saved.', $corrected['reply']);
+        $this->assertFalse($corrected['out_of_rounds'], 'a finished rewrite, not a cut-off answer');
+        $this->assertTrue($cut['out_of_rounds'], 'research the rounds stopped still is');
+    }
+
+    /**
      * FW-636: the question of a scheduled run (`readingFirst()`) is its task's description, not a
      * figure somebody quotes, so it is not held to the earlier figures; and a word in a person's
      * question is never doubted as a number.

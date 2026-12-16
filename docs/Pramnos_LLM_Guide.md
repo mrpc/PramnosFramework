@@ -161,7 +161,9 @@ rounds.
 **Going on from where it stopped.** In a conversation, an answer cut at its budget or its rounds
 is remembered as cut: the next question's history names the calls it had already made, with
 their arguments (`Conversations::whereItStopped()`). "Go on" starts from there, instead of
-reading everything again.
+reading everything again. Cut at its rounds means research cut short (`out_of_rounds`): a rewrite
+after a correction (`$verify`, the figures check) that answers on the last of the few rounds the
+correction gives it is a finished answer, not a cut one.
 
 Set the token figure from what an answer costs today, not from a round number: every round sends
 the whole conversation again, so an answer of six rounds over a 25,000-token prompt spends
