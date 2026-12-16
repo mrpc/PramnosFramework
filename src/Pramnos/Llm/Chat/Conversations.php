@@ -760,7 +760,7 @@ class Conversations
         // An answer cut at its budget or its rounds is remembered as cut, so the next question
         // goes on from what it read instead of reading it again (whereItStopped()).
         $stopped = !empty($answer['over_budget']) ? 'budget' : (!empty($answer['out_of_rounds']) ? 'rounds' : null);
-        $reply   = (string) ($answer['final'] ?? $answer['reply']);
+        $reply   = $this->scheduled ? self::doubtful((string) ($answer['final'] ?? $answer['reply']), $answer) : (string) ($answer['final'] ?? $answer['reply']);
         // A model that wrote its answer, then called a tool and said nothing more, left the answer
         // among its steps and nothing to show or read aloud: the steps are the answer then — with
         // whatever tags the last round held.
@@ -814,7 +814,39 @@ class Conversations
         }
 
         return ['ok' => true, 'says' => '', 'why' => '', 'conversation_id' => $conversationId,
-            'message' => $this->assistant->answered($turn, $message)];
+            'message' => $this->assistant->answered($turn, $message)] + self::untracedOf($answer);
+    }
+
+    /**
+     * A scheduled run's answer whose numbers are still not borne out by what its tools returned
+     * ({@see Client::UNTRACED}): nobody is there to doubt it as it is written, so it says so at the
+     * top, in the reader's language, instead of in a line under it.
+     *
+     * @param array<string, mixed> $answer As {@see Client::askWithTools()} answers
+     */
+    private static function doubtful(string $reply, array $answer): string
+    {
+        $numbers = self::untracedOf($answer)['untraced'] ?? [];
+        if ($numbers === []) {
+            return $reply;
+        }
+        $listed = implode(', ', $numbers);
+
+        return '> ⚠️ ' . t('Not reliable: these numbers are not in what the tools returned: %s. Check them before relying on this run.', $listed)
+            . "\n\n" . trim(str_replace('_' . sprintf(Client::UNTRACED, $listed) . '_', '', $reply));
+    }
+
+    /**
+     * The numbers an answer left untraced, for a scheduled run to tell its owner of; nothing when none.
+     *
+     * @param array<string, mixed> $answer
+     * @return array{untraced?: list<string>}
+     */
+    private static function untracedOf(array $answer): array
+    {
+        $numbers = ($answer['figures'] ?? '') === 'untraced' ? array_values(array_map('strval', (array) ($answer['untraced'] ?? []))) : [];
+
+        return $numbers === [] ? [] : ['untraced' => $numbers];
     }
 
     /**
@@ -907,9 +939,9 @@ class Conversations
                 + ['content' => '', 'steps' => [], 'cost' => null, 'relevant' => null];
         }
 
-        return ['ok' => true, 'says' => '', 'why' => '', 'content' => self::withoutMark((string) ($answer['final'] ?? $answer['reply'])),
+        return ['ok' => true, 'says' => '', 'why' => '', 'content' => self::withoutMark(self::doubtful((string) ($answer['final'] ?? $answer['reply']), $answer)),
             'steps' => array_values(array_filter(array_map('strval', (array) ($answer['steps'] ?? [])), static fn (string $one): bool => trim($one) !== '')),
-            'cost' => $answer['cost'] ?? null, 'relevant' => $decided];
+            'cost' => $answer['cost'] ?? null, 'relevant' => $decided] + self::untracedOf($answer);
     }
 
     /**

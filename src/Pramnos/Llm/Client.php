@@ -89,12 +89,15 @@ class Client
 
     /**
      * How full the context may get within one answer, as a share of the connection's window,
-     * before the older tool results of that answer are set aside ({@see makeRoom()}).
+     * before what it needs least is set aside ({@see roomFor()}).
      */
     public const ROOM = 0.7;
 
     /** In place of a tool result set aside to make room. */
     public const SET_ASIDE = '[This result of %s was set aside to make room. Call the tool again if you need it.]';
+
+    /** In place of an earlier message of the conversation, set aside to make room for this answer. */
+    public const EARLIER_ASIDE = '[An earlier message, set aside to make room.]';
 
     /** Seconds before each new try of a provider that is busy or briefly down. */
     public const RETRIES = [2, 5];
@@ -561,6 +564,11 @@ class Client
             }
         }
         $earlier = $this->earlier;
+        // Where this answer's own messages start: before it, the conversation so far.
+        $history = count($messages);
+        // This answer's numeric results, by place; those set aside to make room, with what they said.
+        $numericAt = [];
+        $asideNumeric = [];
         if ($earlier !== [] && ($doubted = Figures::untraced($asked, $earlier)) !== []) {
             $messages[] = ['role' => 'system', 'content' => sprintf(self::DOUBTED, implode(', ', $doubted))];
         }
@@ -615,6 +623,8 @@ class Client
             $entry = $this->entry($systemPrompt, $messages, (string) $payload['model'], $context);
 
             $this->shown     = implode('', $parts);
+            // What the provider counts as the prompt, against the characters sent: how many tokens a character is.
+            $sentChars       = self::chars($payload['messages']);
             $startedAt       = microtime(true);
             [$status, $body] = $this->send($payload, $tools, $systemPrompt, $context);
 
@@ -705,6 +715,7 @@ class Client
                     };
                     [$result, $moved] = $this->governed($tools[$name] ?? [], $result, $arguments, $context);
                     if (!isset($refused[$at]) && !empty($tools[$name]['numeric'])) {
+                        $numericAt[] = count($messages);
                         $figures[] = $result;
                         $asked    .= "\n" . json_encode($arguments, JSON_UNESCAPED_UNICODE);
                     }
@@ -770,7 +781,13 @@ class Client
                 // Near the window: the answer goes on, without the oldest of its own results.
                 $window = (int) ($this->connection->config()['context_window'] ?? 0);
                 if ($window > 0 && $seen > $window * self::ROOM) {
-                    $messages = self::makeRoom($messages);
+                    $before   = $messages;
+                    $messages = self::roomFor($messages, $history, $numericAt, $seen / max(1, $sentChars), $window);
+                    foreach ($numericAt as $i) {
+                        if ($messages[$i]['content'] !== $before[$i]['content']) {
+                            $asideNumeric[$i] ??= $before[$i]['content'];
+                        }
+                    }
                 }
 
                 $this->write($entry + [
@@ -856,6 +873,12 @@ class Client
             }
             if ($untraced !== [] && !$figured && !$over) {
                 $figured    = true;
+                // FW-631: a model told to call a tool again for a result set aside writes numbers of
+                // its own instead. The results are already here, as they were: put back, not asked for.
+                foreach ($asideNumeric as $i => $content) {
+                    $messages[$i]['content'] = $content;
+                }
+                $asideNumeric = [];
                 $messages[] = ['role' => 'assistant', 'content' => $reply];
                 $messages[] = ['role' => 'system', 'content' => sprintf(self::FIGURES, implode(', ', $untraced))];
                 // To read again what it needs, and the answer.
@@ -1118,8 +1141,69 @@ class Client
      */
     public static function makeRoom(array $messages, int $keep = 2): array
     {
-        // Named by the calls of the turn just before each result: an id is unique within a turn,
-        // not always across them.
+        $names = self::resultNames($messages);
+        foreach (array_slice(array_keys($names), 0, max(0, count($names) - $keep)) as $i) {
+            $messages[$i]['content'] = sprintf(self::SET_ASIDE, $names[$i]);
+        }
+
+        return $messages;
+    }
+
+    /**
+     * Room for an answer near the window, taken from what it needs least first, and only as much
+     * as brings it to half the window: the conversation's earlier messages, oldest first (the
+     * question itself stays); then this answer's results but the last two, those of other tools
+     * before its numeric ones. A numeric result holds the figures the answer is held to
+     * ({@see Figures}), and a model told it was set aside writes numbers of its own rather than
+     * call again (FW-631) — so it goes last, when nothing else is left.
+     *
+     * @param list<array<string, mixed>> $messages
+     * @param list<int>                  $numeric  This answer's numeric results, by place
+     * @param float                      $perChar  Tokens a character is, as the provider counted the last prompt
+     * @return list<array<string, mixed>>
+     */
+    private static function roomFor(array $messages, int $history, array $numeric, float $perChar, int $window): array
+    {
+        $over = self::chars($messages) - (int) ($window / 2 / max($perChar, 1e-9));
+        $question = null;
+        foreach ($messages as $i => $message) {
+            if ($i < $history && ($message['role'] ?? '') === 'user') {
+                $question = $i;
+            }
+        }
+        $earlier = [];
+        $results = [];
+        foreach ($messages as $i => $message) {
+            if ($i < $history && $i !== $question && in_array($message['role'] ?? '', ['user', 'assistant', 'tool'], true)
+                && is_string($message['content'] ?? null) && $message['content'] !== '') {
+                $earlier[] = $i;
+            } elseif ($i >= $history && ($message['role'] ?? '') === 'tool') {
+                $results[] = $i;
+            }
+        }
+        $old   = array_slice($results, 0, max(0, count($results) - 2));
+        $names = self::resultNames($messages);
+        foreach ([...$earlier, ...array_diff($old, $numeric), ...array_intersect($old, $numeric)] as $i) {
+            if ($over <= 0) {
+                break;
+            }
+            $note                    = $i < $history ? self::EARLIER_ASIDE : sprintf(self::SET_ASIDE, $names[$i] ?? 'a tool');
+            $over                   -= mb_strlen((string) $messages[$i]['content']) - mb_strlen($note);
+            $messages[$i]['content'] = $note;
+        }
+
+        return $messages;
+    }
+
+    /**
+     * Each tool result's tool, by place — named by the calls of the turn just before it: an id is
+     * unique within a turn, not always across them.
+     *
+     * @param list<array<string, mixed>> $messages
+     * @return array<int, string>
+     */
+    private static function resultNames(array $messages): array
+    {
         $names = [];
         $calls = [];
         foreach ($messages as $i => $message) {
@@ -1130,11 +1214,23 @@ class Client
                 $names[$i] = $calls[(string) ($message['tool_call_id'] ?? '')] ?? 'a tool';
             }
         }
-        foreach (array_slice(array_keys($names), 0, max(0, count($names) - $keep)) as $i) {
-            $messages[$i]['content'] = sprintf(self::SET_ASIDE, $names[$i]);
+
+        return $names;
+    }
+
+    /**
+     * How many characters of text messages hold.
+     *
+     * @param list<array<string, mixed>> $messages
+     */
+    private static function chars(array $messages): int
+    {
+        $chars = 0;
+        foreach ($messages as $message) {
+            $chars += is_string($message['content'] ?? null) ? mb_strlen($message['content']) : 0;
         }
 
-        return $messages;
+        return $chars;
     }
 
     /**

@@ -684,6 +684,86 @@ class ClientTest extends LlmTestCase
     }
 
     /**
+     * FW-631: near the window, room is taken from what the answer needs least, and only as much as
+     * it needs — first the conversation's earlier messages (the question stays), then the results
+     * of tools that are not numeric, and a numeric result last. A numeric result holds the figures
+     * the answer is held to; set aside while there was a conversation history to drop instead, it
+     * left a scheduled run writing revenue of its own.
+     */
+    public function testRoomIsTakenFromTheConversationAndOtherToolsBeforeNumericResults(): void
+    {
+        // Arrange — a note (1,000 characters) and three sales results; the fourth round's prompt
+        // is 90k of a 128k window. Asked once after a long conversation, once without one.
+        $full = static fn (array $r): array => ['usage' => ['prompt_tokens' => 90_000, 'completion_tokens' => 4, 'total_tokens' => 90_004]] + $r;
+        $rounds = [
+            [200, self::calls([['notes', []]])],
+            [200, self::calls([['sales', ['d' => 1]]])],
+            [200, self::calls([['sales', ['d' => 2]]])],
+            [200, $full(self::calls([['sales', ['d' => 3]]]))],
+            [200, self::says('Done.')],
+        ];
+        $this->answer([...$rounds, ...$rounds]);
+        $tools = [
+            'notes' => ['description' => '', 'parameters' => [], 'run' => static fn (): string => str_repeat('n', 1000)],
+            'sales' => ['description' => '', 'parameters' => [], 'numeric' => true,
+                'run' => static fn (array $a): string => 'day ' . $a['d'] . ' ' . str_repeat('s', 194)],
+        ];
+        $history = [
+            ['role' => 'user', 'content' => str_repeat('q', 1000)],
+            ['role' => 'assistant', 'content' => str_repeat('a', 1000)],
+            ['role' => 'user', 'content' => 'Now?'],
+        ];
+        $results = fn (int $request): array => array_column(array_values(array_filter($this->sent[$request]['body']['messages'],
+            static fn (array $m): bool => $m['role'] === 'tool')), 'content');
+
+        // Act
+        $long  = (new Client(null, self::memoryLog()))->askWithTools('', $history, $tools, 6);
+        $short = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'Now?']], $tools, 6);
+
+        // Assert — with a history, it alone makes the room: every result of the answer stays
+        $this->assertTrue($long['ok']);
+        $asked = array_column($this->sent[4]['body']['messages'], 'content');
+        $this->assertSame([Client::EARLIER_ASIDE, Client::EARLIER_ASIDE, 'Now?'], array_slice($asked, 1, 3), 'the question itself stays');
+        $this->assertSame([str_repeat('n', 1000), 'day 1 ' . str_repeat('s', 194), 'day 2 ' . str_repeat('s', 194), 'day 3 ' . str_repeat('s', 194)], $results(4));
+        // Without one, the note goes and the older sales result, numeric, stays.
+        $this->assertTrue($short['ok']);
+        $this->assertSame([sprintf(Client::SET_ASIDE, 'notes'), 'day 1 ' . str_repeat('s', 194), 'day 2 ' . str_repeat('s', 194), 'day 3 ' . str_repeat('s', 194)], $results(9));
+    }
+
+    /**
+     * FW-631: a numeric result set aside for room, and an answer that then gives numbers none of
+     * the visible results bears out — the model was told it may call the tool again, and wrote
+     * figures of its own instead. The correction puts the results back as they were before it is
+     * asked again, rather than rely on the model calling for them.
+     */
+    public function testAFiguresCorrectionPutsBackTheNumericResultsSetAside(): void
+    {
+        // Arrange — three sales reads, the third near the window; an invented answer; the honest one
+        $full = static fn (array $r): array => ['usage' => ['prompt_tokens' => 100_000, 'completion_tokens' => 4, 'total_tokens' => 100_004]] + $r;
+        $this->answer([
+            [200, self::calls([['sales', ['d' => 1]]])],
+            [200, self::calls([['sales', ['d' => 2]]])],
+            [200, $full(self::calls([['sales', ['d' => 3]]]))],
+            [200, self::says('Yesterday: 55 bookings, 1520.60 in revenue.')],
+            [200, self::says('Yesterday: 43 bookings, 1173.10 in revenue.')],
+        ]);
+        $day   = static fn (int $d): string => $d === 1 ? '{"bookings":43,"revenue":1173.10}' . str_repeat(' ', 300) : '{"day":' . $d . '}' . str_repeat(' ', 300);
+        $tools = ['sales' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (array $a): string => $day((int) $a['d'])]];
+        $results = fn (int $request): array => array_column(array_values(array_filter($this->sent[$request]['body']['messages'],
+            static fn (array $m): bool => $m['role'] === 'tool')), 'content');
+
+        // Act
+        $answer = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'Yesterday?']], $tools, 6);
+
+        // Assert — set aside for the answer, back for its correction
+        $this->assertSame(sprintf(Client::SET_ASIDE, 'sales'), $results(3)[0], 'the oldest result made the room');
+        $this->assertSame($day(1), $results(4)[0], 'put back as it was, with no call made for it');
+        $this->assertCount(5, $this->sent, 'no tool was asked again');
+        $this->assertSame('Yesterday: 43 bookings, 1173.10 in revenue.', $answer['reply']);
+        $this->assertSame('corrected', $answer['figures']);
+    }
+
+    /**
      * makeRoom() alone: nothing to do with two results or fewer; a call it cannot name is "a tool".
      */
     public function testMakingRoom(): void

@@ -581,6 +581,13 @@ class Routines
             $audience = !$ok ? [$scope->userId] : ($routine['notify'] === 'relevant' && ($answer['relevant'] ?? null) === false ? [] : $audience);
         }
 
+        // FW-631: a run whose numbers its tools do not bear out reaches its owner as not reliable,
+        // even where nobody else is told — nobody read it as it was written.
+        $doubt = $ok ? implode(', ', array_map('strval', (array) ($answer['untraced'] ?? []))) : '';
+        if ($doubt !== '' && !in_array($scope->userId, $audience, true)) {
+            $audience[] = $scope->userId;
+        }
+
         $run = $this->record($routine, $answer, $conversationId, $started, $audience);
 
         if ($routine['kind'] === self::REPORT) {
@@ -589,7 +596,7 @@ class Routines
             // Who asked for it by email too: the report itself goes to them, not only its notice.
             $byEmail = $ok ? $this->emailSubscribers((int) $routine['routine_id']) : [];
             foreach ($audience as $userId) {
-                $this->tell($userId, $title, $ok, $why, $conversationId, $ok ? $policy->link($routine, $run) : null,
+                $this->tell($userId, $title, $ok, $userId === $scope->userId && $doubt !== '' ? $doubt : $why, $conversationId, $ok ? $policy->link($routine, $run) : null,
                     (string) ($run['content'] ?? ''), in_array($userId, $byEmail, true), self::runDay($policy->timezone($routine)), (int) $routine['routine_id']);
             }
         } elseif ($routine['kind'] === self::REMINDER) {
@@ -599,7 +606,7 @@ class Routines
             // To this run's answer, not to the top of a conversation of every run so far.
             $link = $ok ? self::toMessage($this->chat->assistant()->conversationUrl($conversationId), (int) ($answer['message']['message_id'] ?? 0)) : null;
             foreach ($audience as $userId) {
-                $this->tell($userId, (string) $routine['title'], $ok, $why, $conversationId, $link);
+                $this->tell($userId, (string) $routine['title'], $ok, $userId === $scope->userId && $doubt !== '' ? $doubt : $why, $conversationId, $link);
             }
         }
 
@@ -1523,7 +1530,8 @@ class Routines
 
         try {
             // The day and the task go seventh and eighth: a notification class of the application's own, written for six, ignores them.
-            $this->deliver($userId, RoutineReady::tag(new $class($title, $ok, $ok ? '' : $says, self::linkable($link ?? $this->chat->assistant()->conversationUrl($conversationId)), $content, $email, $day, $routineId), $this->space, 'answer'));
+            // Said of a run that worked only for numbers it could not trace (FW-631): $says is '' otherwise.
+            $this->deliver($userId, RoutineReady::tag(new $class($title, $ok, $says, self::linkable($link ?? $this->chat->assistant()->conversationUrl($conversationId)), $content, $email, $day, $routineId), $this->space, 'answer'));
         } catch (\Throwable $why) {
             // A dead push endpoint must not undo a report that was written.
             \Pramnos\Logs\Logger::log('llm routine notification: ' . $why->getMessage());

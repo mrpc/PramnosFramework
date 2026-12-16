@@ -33,10 +33,20 @@ missing required field, a value outside its `enum`, a list where an object belon
 is not run at once with others either.
 
 **A long answer makes room for itself.** Each round's prompt is counted by the provider
-(`prompt_tokens`). Past `Client::ROOM` (70%) of the connection's `context_window`, the answer's
-tool results before the last two are replaced with a note naming their tool
-(`Client::SET_ASIDE`). The calls stay, and the model can call a tool again if it needs that result.
-An answer that reads a lot therefore goes on rather than failing at the window.
+(`prompt_tokens`). Past `Client::ROOM` (70%) of the connection's `context_window`, the answer
+sets aside what it needs least, and only as much as brings it to about half the window, in this
+order:
+
+1. the conversation's earlier messages, oldest first (`Client::EARLIER_ASIDE`); the question
+   itself stays;
+2. this answer's results of tools that are not numeric, all but the last two;
+3. its numeric results (`'numeric' => true`), all but the last two.
+
+A result set aside is replaced with a note naming its tool (`Client::SET_ASIDE`). The calls stay,
+and the model can call a tool again if it needs that result. Numeric results go last because the
+answer's numbers are held to them (below), and a model told one was set aside tends to write a
+number of its own rather than call again. An answer that reads a lot therefore goes on rather than
+failing at the window.
 
 The loop: the model answers `tool_calls`, each is run, its result goes back, until it answers in
 words. **Text the model writes in a round that also calls a tool is part of the reply**: the
@@ -109,7 +119,9 @@ A number that is none of these is said back to the model before the person reads
 (`Client::FIGURES`), and the model writes the whole answer again — from the figures already
 returned where they cover it, or by calling a tool again for what they do not, rather than
 guessing or saying it is not known when one on the table could answer it. A number still not
-borne out after that is named under the answer (`Client::UNTRACED`). The result of
+borne out after that is named under the answer (`Client::UNTRACED`). A numeric result set aside
+to make room is put back, as it was, before the model writes the answer again, so the correction
+never depends on the model calling for it. The result of
 `askWithTools()` then carries `figures` (`corrected` or `untraced`) and `untraced` (the numbers).
 A conversation's message keeps `corrected: figures` for the review.
 
