@@ -126,7 +126,8 @@ place of each, or arithmetic on those figures; a tool called again for one they 
 what no tool gives left out, never estimated. An answer that called no tool must call one this
 time (`tool_choice: required`), since one told only to write again makes the numbers up again. A
 number still not borne out after that is named
-under the answer (`Client::UNTRACED`). A scheduled run shows no such line, and the numbers are
+under the answer (`Client::UNTRACED`), unless the application shows its readers no warning:
+`'llm' => ['untraced_note' => false]`. A scheduled run never shows the line, and the numbers are
 kept in `extra.untraced` (see the Scheduled Tasks guide). Either way the message keeps them there. Only numbers are named: a name the check doubted is told to the model once, never listed
 as a number not found. A numeric result set aside
 to make room is put back, as it was, before the model writes the answer again, so the correction

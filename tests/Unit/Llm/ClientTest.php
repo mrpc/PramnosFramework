@@ -1092,6 +1092,30 @@ class ClientTest extends LlmTestCase
     }
 
     /**
+     * `'llm' => ['untraced_note' => false]`: an application that shows its readers no warning gets
+     * no line under an answer whose numbers stayed untraced — the result still names them, for
+     * the message's `extra.untraced`.
+     */
+    public function testTheUntracedNoteCanBeSwitchedOff(): void
+    {
+        // Arrange — a report, and an answer that invents 41 twice
+        $this->configure(['untraced_note' => false]);
+        $this->answer([
+            [200, self::calls([['retention', []]])],
+            [200, self::says('41 attempts.')],
+            [200, self::says('Still 41.')],
+        ]);
+        $tools = ['retention' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (): string => '{"renewals":[75,8,1]}']];
+
+        // Act
+        $answer = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'November?']], $tools, 4);
+
+        // Assert
+        $this->assertSame('Still 41.', $answer['reply'], 'no line under it');
+        $this->assertSame(['41'], $answer['untraced'], 'still named in the result');
+    }
+
+    /**
      * FW-570: a tool called once does not always cover the question — two things asked together,
      * with only one's figures returned. The model is told it may call a tool again for what the
      * first one did not return, not only to recompute from what it already has.

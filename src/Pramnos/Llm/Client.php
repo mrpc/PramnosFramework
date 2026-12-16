@@ -914,7 +914,9 @@ class Client
             // Named under the answer: its numbers alone. A name the check doubted was told once; a
             // word is not listed to a reader as a number not found (FW-632).
             $untraced = array_values(array_filter($untraced, static fn (string $one): bool => preg_match('~\d~', $one) === 1));
-            if ($untraced !== []) {
+            // The line under the answer, unless the application shows its readers none
+            // (`'llm' => ['untraced_note' => false]`): the numbers are in the result either way.
+            if ($untraced !== [] && Llm::config('untraced_note', true) !== false) {
                 $note   = "\n\n_" . sprintf(self::UNTRACED, implode(', ', $untraced)) . '_';
                 $reply .= $note;
                 $answer .= $note;
