@@ -149,7 +149,7 @@ on its own, from the conversation by one call (`Conversations::standalone()`,
 owed, and the run goes on with the prompt it has. A task whose conversation is gone owes nothing.
 
 A run, ask or report, may take at least `Conversations::SCHEDULED_ROUNDS`
-(30) rounds, or `'llm' => ['chat' => ['scheduled_rounds' => …]]`, or the assistant's `rounds()`
+(20) rounds, or `'llm' => ['chat' => ['scheduled_rounds' => …]]`, or the assistant's `rounds()`
 where that is more. Nobody is waiting on it, and the turn budget (`turn_budget`), not the round
 count, is what bounds its cost.
 

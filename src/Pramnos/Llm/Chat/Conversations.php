@@ -51,7 +51,7 @@ class Conversations
         . 'and rows — in it; nothing about the results of one run. Keep the person\'s language. Answer with the instruction alone.';
 
     /** How many rounds a scheduled run may take at least ({@see rounds()}). */
-    public const SCHEDULED_ROUNDS = 30;
+    public const SCHEDULED_ROUNDS = 20;
 
     /** An attached document's characters, beside the question's own. */
     public const ATTACHMENT_CHARS = 20_000;
@@ -1632,7 +1632,7 @@ class Conversations
     /** Whether the application folds a long conversation into a summary, rather than leaving its start out. */
     /**
      * How many rounds an answer may take: the assistant's, and for a scheduled run at least
-     * `'llm' => ['chat' => ['scheduled_rounds' => 30]]` — nobody is waiting on it, and a report that
+     * `'llm' => ['chat' => ['scheduled_rounds' => 20]]` — nobody is waiting on it, and a report that
      * reads many figures needs the rounds; the turn budget, not the count, is what bounds its cost.
      */
     private function rounds(): int
