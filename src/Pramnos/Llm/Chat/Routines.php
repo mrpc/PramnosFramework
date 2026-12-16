@@ -540,7 +540,8 @@ class Routines
             $answer['conversation_id'] = $routine['conversation_id'];
         } else {
             $assistant = $this->chat->assistant();
-            $chat      = $this->chat->as($scope, true)->forTask((int) $routine['routine_id']);
+            // A conversation the run starts is called by the task, not by the run's question.
+            $chat      = $this->chat->as($scope, true)->forTask((int) $routine['routine_id'])->titled((string) $routine['title']);
             // The day as the owner reads it, not as UTC has it.
             $day       = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone($timezone))->format('l j F Y');
             $question  = 'Scheduled task "' . $routine['title'] . '", run on ' . $day . ": \n\n" . $routine['prompt'];

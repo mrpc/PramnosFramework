@@ -113,6 +113,9 @@ class Conversations
     /** Asked from the console (`llm:ask`): kept, but not learned from, and marked as such. */
     private bool $console = false;
 
+    /** What a conversation these start is called, in place of its first question ({@see titled()}). */
+    private ?string $title = null;
+
     /** @var array<string, int> What every call is marked with besides the scope: the scheduled task */
     private array $about = [];
 
@@ -164,6 +167,18 @@ class Conversations
     {
         $chat        = clone $this;
         $chat->about = ['routine_id' => $routineId];
+
+        return $chat;
+    }
+
+    /**
+     * These conversations, with a conversation they start called `$title` rather than by its first
+     * question — a scheduled task's, whose first question is the run's own wording (FW-633).
+     */
+    public function titled(string $title): static
+    {
+        $chat        = clone $this;
+        $chat->title = trim($title) === '' ? null : $title;
 
         return $chat;
     }
@@ -743,7 +758,7 @@ class Conversations
 
         if ($conversationId === null) {
             $this->table('assist.chat_conversations')->insert($this->scope->columns() + [
-                'title'      => self::titleFor($asked),
+                'title'      => self::titleFor($this->title ?? $asked),
                 'tags'       => $turn->tags === [] ? null : json_encode($turn->tags),
                 'created_at' => $stamp,
                 'updated_at' => $stamp,

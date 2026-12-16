@@ -644,6 +644,31 @@ class TasksTest extends LlmTestCase
     }
 
     /**
+     * FW-633: a conversation a scheduled ask starts — its first run, or a run after its owner
+     * deleted the one it had — is called by the task, not by the run's own question ("Scheduled
+     * task "…", run on Friday…"), which is what the conversation list then showed.
+     */
+    #[DataProvider('databases')]
+    public function testAConversationARunStartsIsCalledByItsTask(string $type, string $host, int $port): void
+    {
+        // Arrange — a task with no conversation yet
+        $this->connectDatabase($type, $host, $port);
+        $this->configure(['chat' => ['routine_notification' => CapturedNotice::class]]);
+        $this->answer([[200, self::says('All quiet.')]]);
+        $tasks = $this->tasks();
+        $made  = $tasks->create(new Scope(7, null), ['kind' => 'ask', 'title' => 'Ανάλυση πληρωμών', 'prompt' => 'Anything new?', 'cadence' => 'daily', 'at' => '08:00']);
+        $this->due($made['routine_id']);
+
+        // Act
+        $tasks->runDue(time());
+
+        // Assert
+        $conversationId = (int) $tasks->byId($made['routine_id'])['conversation_id'];
+        $title = $this->db->queryBuilder()->table('assist.chat_conversations')->where('conversation_id', $conversationId)->first()->fields['title'];
+        $this->assertSame('Ανάλυση πληρωμών', $title);
+    }
+
+    /**
      * An ask becomes a report and a report an ask, by a change like any other — what the model
      * does when asked to "make this a report". A reminder is neither; a shared report has readers
      * and does not become one person's question; an unknown kind is refused; a plan that does not

@@ -33,7 +33,9 @@ same place. A report stands on its own: a page for each run, which can be shared
 `schedule_task` tool describes the two this way, and tells the model to ask when it is not clear
 which one is wanted. `update($scope, $id, ['kind' => 'report', 'prompt' => …])` turns an ask into a
 report, and `['kind' => 'ask']` turns it back. A reminder is neither, and a shared report has
-readers, so it does not become one person's question.
+readers, so it does not become one person's question. An ask made without a conversation, or whose conversation its owner
+deleted, starts one at its next run, called by the task's title
+(`Conversations::titled()`) rather than by the run's question.
 
 **How the conversation page draws the runs.** In an ask's conversation (`chat/chat.tpl.php`, every
 theme, by way of `Chat\Web\TaskRuns::marks()`):
