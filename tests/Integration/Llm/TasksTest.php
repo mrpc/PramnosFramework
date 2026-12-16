@@ -561,7 +561,8 @@ class TasksTest extends LlmTestCase
      * A scheduled ask folds its conversation before every run: earlier runs go into the summary
      * by one short call, and the run is sent the summary, the last run as it was, and its own
      * question — not every run so far, which crowded the window its tool results needed (FW-631).
-     * Two runs are not folded: there is nothing before the last one.
+     * Two runs are not folded: there is nothing before the last one. The run is told where the
+     * whole conversation can be read, if the summary is not enough.
      */
     #[DataProvider('databases')]
     public function testAScheduledAskFoldsItsConversationBeforeEachRun(string $type, string $host, int $port): void
@@ -596,6 +597,10 @@ class TasksTest extends LlmTestCase
         $this->assertStringNotContainsString('Monday: all quiet.', $third);
         $this->assertStringContainsString('Tuesday: two refunds.', $third);
         $this->assertCount(4, $this->sent);
+        // And the whole conversation is still there to read, by a tool the run is offered.
+        $conversationId = (int) $tasks->byId($made['routine_id'])['conversation_id'];
+        $this->assertStringContainsString('read them whole with read_conversation, conversation_id ' . $conversationId, $third);
+        $this->assertContains('read_conversation', array_column(array_column($this->sent[3]['body']['tools'], 'function'), 'name'));
     }
 
     /**

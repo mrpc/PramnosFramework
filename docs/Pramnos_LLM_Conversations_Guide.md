@@ -107,7 +107,9 @@ few turns, not every turn. **Or by size:** when the last answer left the window 
 because a handful of long ones fill it as surely as many short ones. **And before every
 scheduled run:** a scheduled ask folds all but the last exchange each time it runs, so a run is
 sent the summary, the previous run as it was, and its own question, leaving the window to its tool
-results. A summary that cannot be written marks nothing: that turn sends the last
+results. Wherever the memory's tools are offered (every answer but a shared one), the summary
+comes with the conversation's id and a pointer to `read_conversation`, so a model that needs the
+folded messages word for word can read them whole. A summary that cannot be written marks nothing: that turn sends the last
 `turns()` only, and the next one tries again. `'llm' => ['chat' => ['summarize' => false]]` sends
 the last `turns()` and leaves the start out.
 

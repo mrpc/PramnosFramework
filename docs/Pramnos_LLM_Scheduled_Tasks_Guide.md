@@ -121,7 +121,8 @@ was built with.
 **What a run is sent, and how long it may read.** An ask's conversation is folded before every
 run (see *A long conversation is summarised* in the Conversations guide): earlier runs go into the
 conversation's summary by one short call, and the run gets the summary, the last run as it was,
-and its own question. A run, ask or report, may take at least `Conversations::SCHEDULED_ROUNDS`
+and its own question. The summary names the conversation and `read_conversation`, so a run that
+needs an earlier run word for word reads the whole conversation. A run, ask or report, may take at least `Conversations::SCHEDULED_ROUNDS`
 (30) rounds, or `'llm' => ['chat' => ['scheduled_rounds' => …]]`, or the assistant's `rounds()`
 where that is more. Nobody is waiting on it, and the turn budget (`turn_budget`), not the round
 count, is what bounds its cost.

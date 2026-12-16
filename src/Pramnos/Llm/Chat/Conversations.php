@@ -692,7 +692,10 @@ class Conversations
         $prefix = $zones->staticPrefix($turn);
         $zones->checkPrefix($prefix, $conversationId);
         $semi   = ($turn->shared() ? trim($this->assistant->context($turn)) : $this->context($turn, $memory))
-            . ($summary === '' ? '' : "\n\nEarlier in this conversation, in short (those messages are not shown again):\n" . $summary);
+            . ($summary === '' ? '' : "\n\nEarlier in this conversation, in short (those messages are not shown again"
+                // Where they can be read whole: read_conversation is offered wherever the memory's tools are.
+                . ($turn->shared() ? '' : '; read them whole with read_conversation, conversation_id ' . $conversationId . ', if the summary is not enough')
+                . "):\n" . $summary);
 
         $sent = $zones->messages($turn, $semi, $messages);
         $onText = !$tagged || $this->onText === null ? $this->onText : fn (string $soFar) => ($this->onText)(Ending::strip(Acts::strip(Mood::strip($soFar))));

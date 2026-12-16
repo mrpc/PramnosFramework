@@ -77,7 +77,8 @@ class ConversationSummaryTest extends LlmTestCase
         $this->assertSame('They asked Q1 and Q2.', $folded['summary']);
         $this->assertSame($answerA2, (int) $folded['summary_upto'], 'folded up to A2');
         $this->assertSame(['Q3'], self::said($this->sent[3]), 'nothing folded is sent again');
-        $this->assertStringContainsString("Earlier in this conversation, in short (those messages are not shown again):\nThey asked Q1 and Q2.", self::system($this->sent[3]));
+        $this->assertStringContainsString("Earlier in this conversation, in short (those messages are not shown again; read them whole with "
+            . 'read_conversation, conversation_id ' . $id . ", if the summary is not enough):\nThey asked Q1 and Q2.", self::system($this->sent[3]), 'and where to read them whole');
         $this->assertSame(['Q3', 'A3', 'Q4'], self::said($this->sent[4]), 'below the line: everything after the summary');
         $this->assertSame('gpt-6-luna', $this->sent[2]['body']['model'], 'folded on the cheapest priced model');
         $this->assertSame('gpt-4o-mini', $this->sent[3]['body']['model'], 'answered on the connection\'s own');
