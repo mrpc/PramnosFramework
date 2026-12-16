@@ -601,6 +601,9 @@ class Client
         // This answer's numeric results, by place; those set aside to make room, with what they said.
         $numericAt = [];
         $asideNumeric = [];
+        // What making room did to this answer's results, by place: set aside, or compacted (FW-640).
+        $asideAt = [];
+        $compactedAt = [];
         // A scheduled run's question is its task's description, not a figure somebody quotes; and a
         // word is never a number to doubt (FW-636).
         $doubted = $earlier !== [] && !$this->readFirst
@@ -822,9 +825,15 @@ class Client
                 if ($window > 0 && $seen > $window * self::ROOM) {
                     $before   = $messages;
                     $messages = self::roomFor($messages, $history, $numericAt, $seen / max(1, $sentChars), $window);
-                    foreach ($numericAt as $i) {
-                        if ($messages[$i]['content'] !== $before[$i]['content']) {
+                    foreach ($messages as $i => $message) {
+                        if ($i < $history || ($message['role'] ?? '') !== 'tool' || $message['content'] === $before[$i]['content']) {
+                            continue;
+                        }
+                        if (in_array($i, $numericAt, true)) {
                             $asideNumeric[$i] ??= $before[$i]['content'];
+                            $compactedAt[$i] = true;
+                        } else {
+                            $asideAt[$i] = true;
                         }
                     }
                 }
@@ -998,7 +1007,9 @@ class Client
                 'provider' => $this->connection->provider(),
             ] + ($figured || $untraced !== [] ? ['figures' => $untraced !== [] ? 'untraced' : 'corrected', 'untraced' => $untraced] : [])
                 // What the numeric tools returned, for the next question's answer (withFigures()).
-                + ($figures === [] ? [] : ['figures_read' => $figures]);
+                + ($figures === [] ? [] : ['figures_read' => $figures])
+                // How many of its results making room set aside, and how many numeric ones it compacted.
+                + ($asideAt === [] && $compactedAt === [] ? [] : ['set_aside' => count($asideAt), 'compacted' => count($compactedAt)]);
         }
 
         // Only a model that ignored `tool_choice: none` on the last round gets here.
@@ -1264,9 +1275,11 @@ class Client
      * Room for an answer near the window, taken from what it needs least first, and only as much
      * as brings it to half the window: the conversation's earlier messages, oldest first (the
      * question itself stays); then this answer's results but the last two, those of other tools
-     * before its numeric ones. A numeric result holds the figures the answer is held to
-     * ({@see Figures}), and a model told it was set aside writes numbers of its own rather than
-     * call again (FW-631) — so it goes last, when nothing else is left.
+     * only. A numeric result holds the figures the answer is held to ({@see Figures}), and a model
+     * told one was set aside wrote numbers of its own, or another result's, rather than call again
+     * (FW-631, FW-640): it is never set aside. Last, if still over, it is compacted — its long
+     * texts left out, every number and label kept ({@see compacted()}).
+     * ponytail: numeric results that alone pass the window are sent whole; the provider says so.
      *
      * @param list<array<string, mixed>> $messages
      * @param list<int>                  $numeric  This answer's numeric results, by place
@@ -1294,7 +1307,7 @@ class Client
         }
         $old   = array_slice($results, 0, max(0, count($results) - 2));
         $names = self::resultNames($messages);
-        foreach ([...$earlier, ...array_diff($old, $numeric), ...array_intersect($old, $numeric)] as $i) {
+        foreach ([...$earlier, ...array_diff($old, $numeric)] as $i) {
             if ($over <= 0) {
                 break;
             }
@@ -1302,8 +1315,37 @@ class Client
             $over                   -= mb_strlen((string) $messages[$i]['content']) - mb_strlen($note);
             $messages[$i]['content'] = $note;
         }
+        foreach (array_intersect($results, $numeric) as $i) {
+            if ($over <= 0) {
+                break;
+            }
+            $short                   = self::compacted((string) $messages[$i]['content']);
+            $over                   -= mb_strlen((string) $messages[$i]['content']) - mb_strlen($short);
+            $messages[$i]['content'] = $short;
+        }
 
         return $messages;
+    }
+
+    /**
+     * A numeric result made smaller without losing a figure: as JSON again, without its spacing,
+     * every text of more than 80 characters left out — a description, a note — and every number,
+     * name and label kept, so each figure stays beside what it is the figure of. Text that is not
+     * JSON is kept as it is.
+     */
+    private static function compacted(string $result): string
+    {
+        $data = json_decode($result, true);
+        if (!is_array($data)) {
+            return $result;
+        }
+        array_walk_recursive($data, static function (mixed &$leaf): void {
+            if (is_string($leaf) && mb_strlen($leaf) > 80) {
+                $leaf = '…';
+            }
+        });
+
+        return (string) json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**

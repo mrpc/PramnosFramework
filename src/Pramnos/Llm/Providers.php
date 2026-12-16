@@ -84,7 +84,9 @@ final class Providers
             // Established outside the EU with no adequacy decision: a Policy\Consent may ask first.
             'requires_consent' => true,
             'place'            => "the People's Republic of China",
-            'context_window' => 128000,
+            // A million tokens, as DeepSeek's pricing page lists for deepseek-flash: at 128,000 an
+            // answer set its results aside for room it had (FW-640).
+            'context_window' => 1000000,
             'models'        => [
                 'deepseek-flash'  => 'DeepSeek Flash — fast and cheap; thinks first with reasoning on',
                 'deepseek-v4-pro' => 'DeepSeek V4 Pro — stronger, about four times the price',

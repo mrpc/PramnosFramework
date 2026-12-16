@@ -40,13 +40,18 @@ order:
 1. the conversation's earlier messages, oldest first (`Client::EARLIER_ASIDE`); the question
    itself stays;
 2. this answer's results of tools that are not numeric, all but the last two;
-3. its numeric results (`'numeric' => true`), all but the last two.
+3. its numeric results (`'numeric' => true`), compacted, never set aside: re-encoded as JSON without
+   spacing, every text longer than 80 characters replaced by `…`, every number, name and label
+   kept. A numeric result that is not JSON stays whole.
 
 A result set aside is replaced with a note naming its tool (`Client::SET_ASIDE`). The calls stay,
-and the model can call a tool again if it needs that result. Numeric results go last because the
-answer's numbers are held to them (below), and a model told one was set aside tends to write a
-number of its own rather than call again. An answer that reads a lot therefore goes on rather than
-failing at the window.
+and the model can call a tool again if it needs that result. A numeric result is never set aside
+because the answer's numbers are held to it (below). A model told one was set aside writes a number
+of its own, or takes another result's figure for it, rather than call again, and the figures check
+cannot see a real number in the wrong place. An answer that reads a lot therefore goes on rather
+than failing at the window. The result of `askWithTools()` carries `set_aside` and `compacted`,
+the counts, when room was made, and a conversation's message and a scheduled run's record keep
+them in `extra`.
 
 The loop: the model answers `tool_calls`, each is run, its result goes back, until it answers in
 words. **Text the model writes in a round that also calls a tool is part of the reply**: the
@@ -136,8 +141,8 @@ number still not borne out after that is named
 under the answer (`Client::UNTRACED`), unless the application shows its readers no warning:
 `'llm' => ['untraced_note' => false]`. A scheduled run never shows the line, and the numbers are
 kept in `extra.untraced` (see the Scheduled Tasks guide). Either way the message keeps them there. Only numbers are named: a name the check doubted is told to the model once, never listed
-as a number not found. A numeric result set aside
-to make room is put back, as it was, before the model writes the answer again, so the correction
+as a number not found. A numeric result compacted
+to make room is put back whole before the model writes the answer again, so the correction
 never depends on the model calling for it. The result of
 `askWithTools()` then carries `figures` (`corrected` or `untraced`) and `untraced` (the numbers).
 A conversation's message keeps `corrected: figures` for the review.

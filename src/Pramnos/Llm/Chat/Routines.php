@@ -649,6 +649,9 @@ class Routines
             'notified' => $notified,
             // Numbers its figures check could not trace: for the developers, never shown (FW-635).
             'untraced' => $answer['untraced'] ?? null,
+            // How many results making room set aside or compacted (FW-640).
+            'set_aside' => $answer['set_aside'] ?? null,
+            'compacted' => $answer['compacted'] ?? null,
         ], static fn ($v): bool => $v !== null && $v !== []);
         $row     = [
             'routine_id'      => (int) $routine['routine_id'],

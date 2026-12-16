@@ -827,6 +827,7 @@ class Conversations
             // "no mood" from "a backend without moods".
             array_filter(['steps' => $steps, 'stopped' => $stopped, 'source' => $this->console ? 'console' : null, 'corrected' => $this->corrected ?? (isset($answer['figures']) ? 'figures' : null),
                 'untraced' => self::untracedOf($answer)['untraced'] ?? null,
+                'set_aside' => $answer['set_aside'] ?? null, 'compacted' => $answer['compacted'] ?? null,
                 'mode' => Work::in($turn->tags) ? Work::MODE : null, 'malformed' => $malformed ?: null, 'capability_gap' => $gap ?: null]) + ($mood === null ? [] : ['mood' => $feels])
             + ($acts ? ['act' => Acts::act($reply), 'wear' => Acts::worn($reply)] : [])
             + ($ending && Ending::ends($reply) ? ['ended' => true] : [])
@@ -849,7 +850,7 @@ class Conversations
         }
 
         return ['ok' => true, 'says' => '', 'why' => '', 'conversation_id' => $conversationId,
-            'message' => $this->assistant->answered($turn, $message)] + self::untracedOf($answer);
+            'message' => $this->assistant->answered($turn, $message)] + self::untracedOf($answer) + self::roomOf($answer);
     }
 
     /**
@@ -868,7 +869,20 @@ class Conversations
     }
 
     /**
-     * The numbers an answer left untraced, kept on its message and its run for the developers; nothing when none.
+     * How many of an answer's results making room set aside, and how many numeric ones it compacted
+     * ({@see \Pramnos\Llm\Client::roomFor()}): for the developers, on the message and the run
+     * (FW-640). Nothing when it made none.
+     *
+     * @param array<string, mixed> $answer
+     * @return array{set_aside?: int, compacted?: int}
+     */
+    private static function roomOf(array $answer): array
+    {
+        return array_filter(['set_aside' => (int) ($answer['set_aside'] ?? 0), 'compacted' => (int) ($answer['compacted'] ?? 0)]);
+    }
+
+    /**
+     * The numbers an answer's figures check could not trace, as the result names them.
      *
      * @param array<string, mixed> $answer
      * @return array{untraced?: list<string>}
@@ -1024,7 +1038,7 @@ class Conversations
 
         return ['ok' => true, 'says' => '', 'why' => '', 'content' => self::withoutMark(self::doubtful((string) ($answer['final'] ?? $answer['reply']), $answer)),
             'steps' => array_values(array_filter(array_map('strval', (array) ($answer['steps'] ?? [])), static fn (string $one): bool => trim($one) !== '')),
-            'cost' => $answer['cost'] ?? null, 'relevant' => $decided] + self::untracedOf($answer);
+            'cost' => $answer['cost'] ?? null, 'relevant' => $decided] + self::untracedOf($answer) + self::roomOf($answer);
     }
 
     /**

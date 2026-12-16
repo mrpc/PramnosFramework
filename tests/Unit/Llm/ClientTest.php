@@ -659,6 +659,7 @@ class ClientTest extends LlmTestCase
     public function testAnAnswerNearTheWindowSetsItsOldResultsAside(): void
     {
         // Arrange — three reads; the third round's prompt fills 100k of a 128k window
+        $this->configure(['providers' => ['deepseek' => ['context_window' => 128_000]]]);
         $full = static fn (array $r): array => ['usage' => ['prompt_tokens' => 100_000, 'completion_tokens' => 4, 'total_tokens' => 100_004]] + $r;
         $this->answer([
             [200, self::calls([['first', []]])],
@@ -681,6 +682,8 @@ class ClientTest extends LlmTestCase
         $before = array_values(array_filter($this->sent[2]['body']['messages'], static fn (array $m): bool => $m['role'] === 'tool'));
         $this->assertSame(['all of first', 'all of second'], array_column($before, 'content'), 'below the line nothing is set aside');
         $this->assertCount(3, array_filter($this->sent[3]['body']['messages'], static fn (array $m): bool => !empty($m['tool_calls'])), 'every call stays');
+        $this->assertSame(1, $answer['set_aside'], 'counted, for the developers (FW-640)');
+        $this->assertSame(0, $answer['compacted']);
     }
 
     /**
@@ -694,6 +697,7 @@ class ClientTest extends LlmTestCase
     {
         // Arrange — a note (1,000 characters) and three sales results; the fourth round's prompt
         // is 90k of a 128k window. Asked once after a long conversation, once without one.
+        $this->configure(['providers' => ['deepseek' => ['context_window' => 128_000]]]);
         $full = static fn (array $r): array => ['usage' => ['prompt_tokens' => 90_000, 'completion_tokens' => 4, 'total_tokens' => 90_004]] + $r;
         $rounds = [
             [200, self::calls([['notes', []]])],
@@ -731,14 +735,16 @@ class ClientTest extends LlmTestCase
     }
 
     /**
-     * FW-631: a numeric result set aside for room, and an answer that then gives numbers none of
-     * the visible results bears out — the model was told it may call the tool again, and wrote
-     * figures of its own instead. The correction puts the results back as they were before it is
-     * asked again, rather than rely on the model calling for them.
+     * FW-640: a numeric result is never set aside for room — a model told one was wrote another
+     * result's figure in its place, which the figures check cannot see. When nothing else is left
+     * to take, it is compacted: its long texts go, every number and label stays. A text result is
+     * left whole. And a correction still puts the result back whole before the answer is written
+     * again (FW-631).
      */
-    public function testAFiguresCorrectionPutsBackTheNumericResultsSetAside(): void
+    public function testANumericResultIsCompactedNotSetAside(): void
     {
-        // Arrange — three sales reads, the third near the window; an invented answer; the honest one
+        // Arrange — three sales reads, the third near a 128k window; an invented answer; the honest one
+        $this->configure(['providers' => ['deepseek' => ['context_window' => 128_000]]]);
         $full = static fn (array $r): array => ['usage' => ['prompt_tokens' => 100_000, 'completion_tokens' => 4, 'total_tokens' => 100_004]] + $r;
         $this->answer([
             [200, self::calls([['sales', ['d' => 1]]])],
@@ -747,7 +753,12 @@ class ClientTest extends LlmTestCase
             [200, self::says('Yesterday: 55 bookings, 1520.60 in revenue.')],
             [200, self::says('Yesterday: 43 bookings, 1173.10 in revenue.')],
         ]);
-        $day   = static fn (int $d): string => $d === 1 ? '{"bookings":43,"revenue":1173.10}' . str_repeat(' ', 300) : '{"day":' . $d . '}' . str_repeat(' ', 300);
+        $note  = str_repeat('a long description of the report ', 10);
+        $day   = static fn (int $d): string => match ($d) {
+            1       => json_encode(['country' => 'United Kingdom', 'bookings' => 43, 'revenue' => 1173.1, 'about' => $note], JSON_PRETTY_PRINT),
+            2       => 'plain text, not JSON ' . str_repeat('t', 3000),
+            default => '{"day":' . $d . '}',
+        };
         $tools = ['sales' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (array $a): string => $day((int) $a['d'])]];
         $results = fn (int $request): array => array_column(array_values(array_filter($this->sent[$request]['body']['messages'],
             static fn (array $m): bool => $m['role'] === 'tool')), 'content');
@@ -755,12 +766,14 @@ class ClientTest extends LlmTestCase
         // Act
         $answer = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'Yesterday?']], $tools, 6);
 
-        // Assert — set aside for the answer, back for its correction
-        $this->assertSame(sprintf(Client::SET_ASIDE, 'sales'), $results(3)[0], 'the oldest result made the room');
-        $this->assertSame($day(1), $results(4)[0], 'put back as it was, with no call made for it');
+        // Assert — compacted for the answer: the label and figures kept, the long text gone
+        $this->assertSame('{"country":"United Kingdom","bookings":43,"revenue":1173.1,"about":"…"}', $results(3)[0]);
+        $this->assertSame($day(2), $results(3)[1], 'a result that is not JSON is kept whole');
+        $this->assertNotContains(sprintf(Client::SET_ASIDE, 'sales'), $results(3), 'none set aside');
+        $this->assertSame($day(1), $results(4)[0], 'put back whole for the correction');
         $this->assertCount(5, $this->sent, 'no tool was asked again');
         $this->assertSame('Yesterday: 43 bookings, 1173.10 in revenue.', $answer['reply']);
-        $this->assertSame('corrected', $answer['figures']);
+        $this->assertSame(['set_aside' => 0, 'compacted' => 1], ['set_aside' => $answer['set_aside'], 'compacted' => $answer['compacted']]);
     }
 
     /**
