@@ -73,7 +73,11 @@ $client->askWithTools($prompt, $messages, $tools, 6, $due, $verify);
 A **due** tool is forced on the round before the last when its test holds. **verify** reads the
 answer against the calls made; once, a correction is sent back with a required call and three
 more rounds. The rejected answer, and the text written before it, are dropped: the reply
-is the one written after the correction.
+is the one written after the correction. When the figures check (below) finds something in the
+same answer, both go back in one message, so the model answers them with one rewrite. A rewrite
+under a third of the rejected answer's length is taken for a reply to the correction ("the
+check came out clean"), not the answer. It is neither checked nor delivered, and the model is
+told once to write the answer itself (`Client::REWRITE`).
 
 ## Declaring tools once: the registry
 
@@ -113,7 +117,8 @@ the answer gives must be one of these:
 
 - a value in a result;
 - the total of one of its lists, or of a column across its rows;
-- the sum or difference of two of those;
+- the sum or difference of two of those (past 400 figures, looked up by value; a share of two is
+  then not checked);
 - written with a `%`, one as a share of another, or the change from one to another;
 - the sum, difference, share or change of two numbers the answer itself traced, however many
   figures the results hold;
@@ -124,7 +129,9 @@ A number that is none of these is said back to the model before the person reads
 (`Client::FIGURES`), and the model writes the whole answer again: the figure a tool returned in
 place of each, or arithmetic on those figures; a tool called again for one they do not cover; and
 what no tool gives left out, never estimated. An answer that called no tool must call one this
-time (`tool_choice: required`), since one told only to write again makes the numbers up again. A
+time (`tool_choice: required`), since one told only to write again makes the numbers up again.
+The rewrite is checked like the first answer. If it brings back numbers it was told of, it is
+told once more, naming those, with rounds to call a tool. A
 number still not borne out after that is named
 under the answer (`Client::UNTRACED`), unless the application shows its readers no warning:
 `'llm' => ['untraced_note' => false]`. A scheduled run never shows the line, and the numbers are
@@ -170,6 +177,8 @@ A conversation's message keeps `corrected: figures` for the review.
   talk with a number in it ("see you at 5") is left alone. A number in the question that the
   earlier figures do not bear out is pointed out to the model before it answers
   (`Client::DOUBTED`). The model then tells the person instead of answering from that number.
+  Only numbers are pointed out, never a word, and a scheduled run's question (its task's
+  description, `readingFirst()`) is not checked at all.
   A conversation does this by itself: it keeps `figures_read` on the answer, up to
   `Client::RESULT_LIMIT` characters, and hands the latest to the next question.
 - The rounds after a correction are not a fixed number: each one that still genuinely calls a

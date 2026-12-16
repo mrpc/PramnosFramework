@@ -520,10 +520,11 @@ class TasksTest extends LlmTestCase
     #[DataProvider('databases')]
     public function testAScheduledRunShowsNoWarningAndKeepsTheUntracedNumbersForDevelopers(string $type, string $host, int $port): void
     {
-        // Arrange — a numeric sales tool that returns 43; a model that adds 55 new ones, twice, per run
+        // Arrange — a numeric sales tool that returns 43; a model that adds 55 new ones, three times
+        // per run: corrected, corrected again by name, then kept (FW-636)
         $this->connectDatabase($type, $host, $port);
         $this->configure(['chat' => ['routine_notification' => CapturedNotice::class]]);
-        $invented = [[200, self::says('Yesterday: 43 bookings. Of them 55 new.')], [200, self::says('Yesterday: 43 bookings. Of them 55 new.')]];
+        $invented = array_fill(0, 3, [200, self::says('Yesterday: 43 bookings. Of them 55 new.')]);
         $this->answer([[200, self::calls([['sales', []]])], ...$invented,
             [200, self::calls([['sales', []], ['report_relevance', ['relevant' => false]]])], ...$invented]);
         $assistant = new class extends BaseAssistant {

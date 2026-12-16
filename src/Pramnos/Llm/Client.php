@@ -142,6 +142,13 @@ class Client
         . 'conversation bears out. If it is meant as one of those figures — or one you gave earlier — tell them it is not, '
         . 'and give the figure that is.';
 
+    /**
+     * Told of an answer, after a correction, that replies to the correction instead of the person
+     * — "the check came out clean" — rather than being the answer (FW-636).
+     */
+    public const REWRITE = 'That is a reply to the correction, not the answer. Write the whole answer to the person '
+        . 'again, as they will read it, with the corrections made in it.';
+
     /** Put under an answer whose numbers are still not borne out after it was written again. */
     public const UNTRACED = 'Not found in the figures the tools returned: %s. Check them before relying on them.';
 
@@ -574,6 +581,13 @@ class Client
         // What the answer's other tools returned: a source for its numbers too, once they are held (FW-632).
         $sourced  = [];
         $figured  = false;
+        // The numbers a figures correction named, how many it made: a second only for those back again.
+        $flagged  = [];
+        $figuredTimes = 0;
+        // The answer a correction turned down, while its rewrite is awaited; whether that rewrite
+        // was already told it replied to the correction (FW-636).
+        $rejected = null;
+        $nudged   = false;
         $asked    = '';
         foreach (array_reverse($messages) as $one) {
             if (($one['role'] ?? '') === 'user' && is_string($one['content'] ?? null)) {
@@ -587,7 +601,12 @@ class Client
         // This answer's numeric results, by place; those set aside to make room, with what they said.
         $numericAt = [];
         $asideNumeric = [];
-        if ($earlier !== [] && ($doubted = Figures::untraced($asked, $earlier)) !== []) {
+        // A scheduled run's question is its task's description, not a figure somebody quotes; and a
+        // word is never a number to doubt (FW-636).
+        $doubted = $earlier !== [] && !$this->readFirst
+            ? array_values(array_filter(Figures::untraced($asked, $earlier), static fn (string $one): bool => preg_match('~\d~', $one) === 1))
+            : [];
+        if ($doubted !== []) {
             $messages[] = ['role' => 'system', 'content' => sprintf(self::DOUBTED, implode(', ', $doubted))];
         }
         // What the model wrote in rounds that also called tools. Part of the answer: a model
@@ -868,46 +887,75 @@ class Client
 
             $answer = implode("\n\n", [...$said, $reply]);
 
-            // Over budget, the answer stands as it is: correcting it would spend more.
-            $correction = $verify !== null && !$verified && !$over && $tools !== [] ? $verify($answer, $calls) : null;
-
-            if ($correction !== null) {
-                $verified   = true;
-                $mustCall   = true;
+            /*
+             * The rewrite a correction asked for, that answers the correction instead — "the check
+             * came out clean" in a line, where the answer was a report: not the answer, so it is
+             * neither judged nor delivered. Told once to write the answer itself (FW-636).
+             */
+            if ($rejected !== null && !$nudged && !$over && mb_strlen(trim($answer)) * 3 < mb_strlen(trim($rejected))) {
+                $nudged     = true;
                 $messages[] = ['role' => 'assistant', 'content' => $reply];
-                $messages[] = ['role' => 'system', 'content' => $correction];
-                // A forced call, one more to finish the work (a read, then the write), and the answer.
-                $rounds     = $round + 3;
-                // The rejected answer is not kept: it said something that was not so. The model
-                // answers again, whole.
+                $messages[] = ['role' => 'system', 'content' => self::REWRITE];
+                $rounds     = $round + 2;
                 $said       = [];
 
                 continue;
             }
 
-            // Held to its figures: answered again once; still not, the numbers are named under it.
+            // Held to its figures: the answer that is to be delivered, every time it is written.
             $untraced = $figures !== [] ? Figures::untraced($answer, [...$earlier, ...$figures, ...$sourced], $asked) : [];
             // Nothing read in this answer: held to the earlier figures once it gives one of them.
             if ($figures === [] && $earlier !== [] && ($held = Figures::untraced($answer, $earlier, $asked)) !== Figures::untraced($answer, [], $asked)) {
                 $untraced = $held;
             }
-            if ($untraced !== [] && !$figured && !$over) {
-                $figured    = true;
-                // An answer that read nothing, told to write again, can only make the numbers up
-                // again: this time it reads first (FW-634).
-                $mustCall   = $calls === [] && $tools !== [];
-                // FW-631: a model told to call a tool again for a result set aside writes numbers of
-                // its own instead. The results are already here, as they were: put back, not asked for.
-                foreach ($asideNumeric as $i => $content) {
-                    $messages[$i]['content'] = $content;
-                }
-                $asideNumeric = [];
+            // Corrected once; a second time only for numbers it was told of and wrote again, named.
+            $named = match (true) {
+                $untraced === [] || $over => [],
+                $figuredTimes === 0       => $untraced,
+                $figuredTimes === 1       => array_values(array_intersect($untraced, $flagged)),
+                default                   => [],
+            };
+
+            // Over budget, the answer stands as it is: correcting it would spend more.
+            $correction = $verify !== null && !$verified && !$over && $tools !== [] ? $verify($answer, $calls) : null;
+
+            if ($correction !== null || $named !== []) {
                 $messages[] = ['role' => 'assistant', 'content' => $reply];
-                $messages[] = ['role' => 'system', 'content' => sprintf(self::FIGURES, implode(', ', $untraced))];
-                // To read again what it needs, and the answer.
-                $rounds     = $round + 2;
-                $said       = [];
-                \Pramnos\Logs\Logger::log('llm figures corrected: ' . implode(', ', $untraced) . ': ' . mb_substr($answer, 0, 200), 'llm');
+                // What the application's check and the figures check found in the same answer go
+                // in one message: two, one after the other, had the model answer the first with a
+                // line and only the second with the answer (FW-636).
+                $messages[] = ['role' => 'system', 'content' => implode("\n\n", array_filter([
+                    $correction,
+                    $named !== [] ? sprintf(self::FIGURES, implode(', ', $named)) : null,
+                ]))];
+                if ($correction !== null) {
+                    $verified = true;
+                    $mustCall = true;
+                    // A forced call, one more to finish the work (a read, then the write), and the answer.
+                    $rounds   = $round + 3;
+                }
+                if ($named !== []) {
+                    $figured  = true;
+                    $flagged  = array_values(array_unique([...$flagged, ...$named]));
+                    $figuredTimes++;
+                    // An answer that read nothing, told to write again, can only make the numbers up
+                    // again: this time it reads first (FW-634).
+                    $mustCall = $mustCall || ($calls === [] && $tools !== []);
+                    // FW-631: a model told to call a tool again for a result set aside writes numbers of
+                    // its own instead. The results are already here, as they were: put back, not asked for.
+                    foreach ($asideNumeric as $i => $content) {
+                        $messages[$i]['content'] = $content;
+                    }
+                    $asideNumeric = [];
+                    // To read again what it needs, and the answer.
+                    $rounds   = $correction !== null ? $round + 3 : $round + 2;
+                    \Pramnos\Logs\Logger::log('llm figures corrected: ' . implode(', ', $named) . ': ' . mb_substr($answer, 0, 200), 'llm');
+                }
+                // The rejected answer is not kept: it said something that was not so. The model
+                // answers again, whole.
+                $rejected = $answer;
+                $nudged   = false;
+                $said     = [];
 
                 continue;
             }

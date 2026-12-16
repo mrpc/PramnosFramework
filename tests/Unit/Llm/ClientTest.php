@@ -976,7 +976,8 @@ class ClientTest extends LlmTestCase
     /**
      * A tool marked `numeric` holds the answer to its figures: "41 attempts", which no value, total,
      * sum or difference of its result makes, is said back before the person reads it, and the
-     * answer written again stands; one that still invents a number has it named under it.
+     * answer written again stands; one that writes it again is told once more (FW-636), and one
+     * that still invents it has it named under it.
      */
     public function testAnInventedNumberIsAnsweredAgain(): void
     {
@@ -988,6 +989,7 @@ class ClientTest extends LlmTestCase
             [200, self::calls([['retention', []]])],
             [200, self::says('41 attempts.')],
             [200, self::says('Still 41.')],
+            [200, self::says('Still 41, sure.')],
         ]);
         $tools = ['retention' => ['description' => '', 'parameters' => [], 'numeric' => true,
             'run' => static fn (): string => '{"renewals":[75,8,1],"checkouts":[75,29,2,1]}']];
@@ -1001,7 +1003,7 @@ class ClientTest extends LlmTestCase
         $this->assertSame(sprintf(Client::FIGURES, '41'), end($this->sent[2]['body']['messages'])['content']);
         $this->assertSame('corrected', $honest['figures']);
         $this->assertSame([], $honest['untraced']);
-        $this->assertStringEndsWith('_' . sprintf(Client::UNTRACED, '41') . '_', $stuck['reply'], 'told once; then named for the reader');
+        $this->assertStringEndsWith('_' . sprintf(Client::UNTRACED, '41') . '_', $stuck['reply'], 'told twice; then named for the reader');
         $this->assertSame('untraced', $stuck['figures']);
         $this->assertSame(['41'], $stuck['untraced']);
     }
@@ -1098,11 +1100,12 @@ class ClientTest extends LlmTestCase
      */
     public function testTheUntracedNoteCanBeSwitchedOff(): void
     {
-        // Arrange — a report, and an answer that invents 41 twice
+        // Arrange — a report, and an answer that invents 41 three times
         $this->configure(['untraced_note' => false]);
         $this->answer([
             [200, self::calls([['retention', []]])],
             [200, self::says('41 attempts.')],
+            [200, self::says('41, again.')],
             [200, self::says('Still 41.')],
         ]);
         $tools = ['retention' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (): string => '{"renewals":[75,8,1]}']];
@@ -1113,6 +1116,94 @@ class ClientTest extends LlmTestCase
         // Assert
         $this->assertSame('Still 41.', $answer['reply'], 'no line under it');
         $this->assertSame(['41'], $answer['untraced'], 'still named in the result');
+    }
+
+    /**
+     * FW-636: what the application's check and the figures check find in the same answer go back
+     * in one message. Sent one after the other, the model answered the first with a line ("the
+     * check came out clean") and only the second with the answer — which then went unchecked.
+     */
+    public function testTheVerifierAndTheFiguresCheckCorrectAnAnswerInOneMessage(): void
+    {
+        // Arrange — a report; an answer with a number it never returned, which the verifier rejects too
+        $this->answer([
+            [200, self::calls([['retention', []]])],
+            [200, self::says('41 attempts, from the query.')],
+            [200, self::calls([['retention', []]])],
+            [200, self::says('75 renewals.')],
+        ]);
+        $tools  = ['retention' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (): string => '{"renewals":75}']];
+        $verify = static fn (string $reply): ?string => str_contains($reply, 'query') ? 'Replace the query\'s figure with the tool\'s.' : null;
+
+        // Act
+        $answer = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'November?']], $tools, 4, [], $verify);
+
+        // Assert — one system message carries both, and the rewrite is the answer
+        $this->assertSame("Replace the query's figure with the tool's.\n\n" . sprintf(Client::FIGURES, '41'), end($this->sent[2]['body']['messages'])['content']);
+        $this->assertSame('required', $this->sent[2]['body']['tool_choice'], 'the verifier\'s correction calls first');
+        $this->assertSame('75 renewals.', $answer['reply']);
+        $this->assertSame('corrected', $answer['figures']);
+    }
+
+    /**
+     * FW-636: the rewrite a correction asked for that replies to the correction instead — a line,
+     * where the answer was a report — is neither judged nor delivered: told once to write the
+     * answer itself, and the answer is what is checked. And the numbers the first correction
+     * named, written again, are named once more; written a third time, they stay in the result.
+     */
+    public function testAReplyToTheCorrectionIsNotTheAnswerAndNumbersBroughtBackAreCorrectedAgain(): void
+    {
+        // Arrange — a report with an invented 41; a line about the check; the report again with 41;
+        // the report with 41 once more
+        $report = 'November: 75 renewals, 41 attempts failed, and the rest of a long report follows here.';
+        $this->answer([
+            [200, self::calls([['retention', []]])],
+            [200, self::says($report)],
+            [200, self::says('Checked, all clean.')],
+            [200, self::says($report)],
+            [200, self::says($report)],
+        ]);
+        $tools = ['retention' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (): string => '{"renewals":75}']];
+
+        // Act
+        $answer = (new Client(null, self::memoryLog()))->askWithTools('', [['role' => 'user', 'content' => 'November?']], $tools, 4);
+
+        // Assert
+        $this->assertSame(sprintf(Client::FIGURES, '41'), end($this->sent[2]['body']['messages'])['content']);
+        $this->assertSame(Client::REWRITE, end($this->sent[3]['body']['messages'])['content'], 'the line is not the answer');
+        $this->assertSame(sprintf(Client::FIGURES, '41'), end($this->sent[4]['body']['messages'])['content'], 'brought back, named again');
+        $this->assertCount(5, $this->sent, 'and no third time');
+        $this->assertSame(['41'], $answer['untraced']);
+    }
+
+    /**
+     * FW-636: the question of a scheduled run (`readingFirst()`) is its task's description, not a
+     * figure somebody quotes, so it is not held to the earlier figures; and a word in a person's
+     * question is never doubted as a number.
+     */
+    public function testAScheduledRunsQuestionAndWordsAreNotDoubted(): void
+    {
+        // Arrange
+        $this->answer([
+            [200, self::calls([['sales', []]])],
+            [200, self::says('52 bookings.')],
+            [200, self::says('Nothing about Κύπρος.')],
+            [200, self::says('Not 9.')],
+        ]);
+        $tools = ['sales' => ['description' => '', 'parameters' => [], 'numeric' => true, 'run' => static fn (): string => '{"rows":[{"country":"Ελλάδα","bookings":52}]}']];
+        $asked = [['role' => 'user', 'content' => '3 countries: Ελλάδα, Κύπρος, Βασίλειο.']];
+
+        // Act
+        (new Client(null, self::memoryLog()))->readingFirst()->withFigures(['{"rows":[{"country":"Ελλάδα","bookings":52}]}'])->askWithTools('', $asked, $tools, 4);
+        (new Client(null, self::memoryLog()))->withFigures(['{"rows":[{"country":"Ελλάδα","bookings":52}]}'])->askWithTools('', [['role' => 'user', 'content' => 'Is Κύπρος at 52?']], $tools, 4);
+        (new Client(null, self::memoryLog()))->withFigures(['{"rows":[{"country":"Ελλάδα","bookings":52}]}'])->askWithTools('', [['role' => 'user', 'content' => 'Did Ελλάδα have 9?']], $tools, 4);
+
+        // Assert — no DOUBTED in the run, none for a word; a number the figures do not bear out still is
+        $doubts = static fn (array $sent): array => array_values(array_filter(array_column($sent['body']['messages'], 'content'),
+            static fn ($c): bool => is_string($c) && str_starts_with($c, 'The person\'s message mentions')));
+        $this->assertSame([], $doubts($this->sent[0]));
+        $this->assertSame([], $doubts($this->sent[2]));
+        $this->assertSame([sprintf(Client::DOUBTED, '9')], $doubts($this->sent[3]));
     }
 
     /**

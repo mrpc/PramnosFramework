@@ -71,8 +71,9 @@ final class Figures
     private const NUMERIC_LIST_CELL = '~^\s*\d+(?:\s*,\s*\d+)+\s*$~u';
 
     /**
-     * Past this many figures, only values and totals are checked, not every pair of them.
-     * ponytail: the pairs are O(n²); a result this large is a table nobody sums by hand anyway.
+     * Past this many figures, a sum or difference of two is looked up by value instead of tried
+     * pair by pair, and a percentage of two is not checked.
+     * ponytail: the pairs are O(n²); the lookup has no 5% leeway for a round hundred, nor a ratio.
      */
     private const PAIRS = 400;
 
@@ -722,7 +723,7 @@ final class Figures
             return true;
         }
         if (count($known) > self::PAIRS) {
-            return false;
+            return self::pairedByValue($value, $decimals, $known);
         }
         foreach ($known as $i => $a) {
             foreach ($known as $j => $b) {
@@ -732,6 +733,34 @@ final class Figures
                 if (self::near($value, $decimals, [$a + $b, $a - $b])
                     || ($percent && $b != 0.0 && self::near($value, $decimals, [$a / $b * 100, ($a - $b) / $b * 100]))) {
                     return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a value is the sum or difference of two of many figures, looked up by value: for each
+     * figure, the other it would take, rounded as the value is written. A report that read forty
+     * times otherwise had no difference of two of its figures traced at all (FW-636).
+     *
+     * @param list<float> $known
+     */
+    private static function pairedByValue(float $value, int $decimals, array $known): bool
+    {
+        $key = static fn (float $x): string => number_format(abs($x), $decimals, '.', '');
+        $at  = [];
+        foreach ($known as $i => $one) {
+            $at[$key($one)][] = $i;
+        }
+        foreach ($known as $i => $a) {
+            // a + b and a - b, either sign: b is one of these, as far as the value's decimals go.
+            foreach ([$value - $a, $value + $a, -$value - $a, $a - $value] as $b) {
+                foreach ($at[$key($b)] ?? [] as $j) {
+                    if ($j !== $i) {
+                        return true;
+                    }
                 }
             }
         }

@@ -431,4 +431,28 @@ class FiguresTest extends TestCase
         $this->assertSame([], $untraced, '41 is a real figure, still checked despite the fence');
         $this->assertSame(['99'], $named, 'a made-up id inside a non-JSON fence is still named');
     }
+
+    /**
+     * FW-636: past PAIRS figures (a report that read forty times) a sum or difference of two of
+     * them is looked up by value rather than not checked at all — 202,20 is 1.375,30 − 1.173,10,
+     * written in a line of its own, and was sent back as invented.
+     */
+    public function testADifferenceOfTwoOfManyFiguresIsTraced(): void
+    {
+        // Arrange — 500 figures, two of them the operands
+        $rows = array_map(static fn (int $i): array => ['n' => 10000 + $i * 7], range(1, 498));
+        $rows[] = ['net' => 1375.30];
+        $rows[] = ['net' => 1173.10];
+        $result = json_encode($rows);
+
+        // Act
+        $difference = Figures::untraced('Η διαφορά είναι 202,20 €.', [$result]);
+        $sum        = Figures::untraced('Μαζί 2.548,40 €.', [$result]);
+        $invented   = Figures::untraced('Η διαφορά είναι 203,20 €.', [$result]);
+
+        // Assert
+        $this->assertSame([], $difference);
+        $this->assertSame([], $sum);
+        $this->assertSame(['203,20'], $invented, 'a value no pair makes is still named');
+    }
 }
