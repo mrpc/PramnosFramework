@@ -158,7 +158,9 @@ class ConversationsTest extends LlmTestCase
 
     /**
      * A continued conversation sends the history back, an earlier answer's writes noted after
-     * it, and keeps the tags it held; a scheduled run is told so and gets no schedule tools.
+     * it, and keeps the tags it held. A scheduled run in it is told so, gets no schedule tools,
+     * and is given its question alone — not the history (FW-639) — with the memory still in its
+     * context.
      */
     #[DataProvider('databases')]
     public function testAConversationContinues(string $type, string $host, int $port): void
@@ -172,22 +174,25 @@ class ConversationsTest extends LlmTestCase
         $scope = new Scope(7, null);
         $first = $this->chat($scope)->ask(null, 'Remember I like tables');
 
-        // Act — a scheduled follow-up
+        // Act — the person's follow-up, then a scheduled run
         $this->sent = [];
-        $this->answer([[200, self::says('Here is a table.')]]);
+        $this->answer([[200, self::says('Here is a table.')], [200, self::says('The run.')]]);
+        $second    = $this->chat($scope)->ask($first['conversation_id'], 'And now?');
         $assistant = new RecordingAssistant();
-        $second    = $this->chat($scope, $assistant, true)->ask($first['conversation_id'], 'And now?');
+        $run       = $this->chat($scope, $assistant, true)->ask($first['conversation_id'], 'Scheduled question');
 
-        // Assert
+        // Assert — the follow-up had the history
         $this->assertTrue($second['ok']);
-        $sent = $this->sent[0]['body'];
         $history = array_column(self::spoken($this->sent[0]), 'content');
         $this->assertSame('Remember I like tables', $history[0]);
         $this->assertSame("Noted.\n\n" . Conversations::MARK . 'remember ⟧', $history[1]);
+        // The run: its question alone, no schedule tools, the memory in its context.
+        $this->assertTrue($run['ok']);
+        $this->assertSame(['Scheduled question'], array_column(self::spoken($this->sent[1]), 'content'));
         $this->assertTrue($assistant->turns[0]->scheduled);
-        $this->assertNotContains('schedule_task', array_column(array_column($sent['tools'], 'function'), 'name'));
-        $this->assertStringContainsString('Likes tables', self::systemOf($this->sent[0]), 'the memory is in the context');
-        $this->assertCount(4, $this->chat($scope)->find($first['conversation_id'])['messages']);
+        $this->assertNotContains('schedule_task', array_column(array_column($this->sent[1]['body']['tools'], 'function'), 'name'));
+        $this->assertStringContainsString('Likes tables', self::systemOf($this->sent[1]), 'the memory is in the context');
+        $this->assertCount(6, $this->chat($scope)->find($first['conversation_id'])['messages'], 'both written into the conversation');
     }
 
     /**

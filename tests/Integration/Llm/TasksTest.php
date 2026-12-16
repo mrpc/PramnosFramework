@@ -560,22 +560,20 @@ class TasksTest extends LlmTestCase
     }
 
     /**
-     * A scheduled ask folds its conversation before every run: earlier runs go into the summary
-     * by one short call, and the run is sent the summary, the last run as it was, and its own
-     * question — not every run so far, which crowded the window its tool results needed (FW-631).
-     * Two runs are not folded: there is nothing before the last one. The run is told where the
-     * whole conversation can be read, if the summary is not enough.
+     * FW-639: a scheduled ask runs with its prompt alone — not its conversation, a summary of it
+     * or the last run. Given those, the model copied the last run's layout and way of working, and
+     * three runs of the same prompt on the same data gave three different tables. The answers still
+     * go into the one conversation, run after run.
      */
     #[DataProvider('databases')]
-    public function testAScheduledAskFoldsItsConversationBeforeEachRun(string $type, string $host, int $port): void
+    public function testAScheduledAskRunsWithItsPromptAlone(string $type, string $host, int $port): void
     {
-        // Arrange — summaries on; three runs, the third preceded by its summary call
+        // Arrange — summaries on, which folded a run's conversation before
         $this->connectDatabase($type, $host, $port);
         $this->configure(['chat' => ['routine_notification' => CapturedNotice::class, 'summarize' => true]]);
         $this->answer([
             [200, self::says('Monday: all quiet.')],
             [200, self::says('Tuesday: two refunds.')],
-            [200, self::says('Monday was quiet.')],
             [200, self::says('Wednesday: one refund.')],
         ]);
         $tasks = $this->tasks();
@@ -587,22 +585,121 @@ class TasksTest extends LlmTestCase
             $tasks->runDue(time());
         }
 
-        // Assert — the second run had the first as it was, and no summary call
-        $second = json_encode($this->sent[1]['body']['messages'], JSON_UNESCAPED_UNICODE);
-        $this->assertStringContainsString('Monday: all quiet.', $second);
-        // The third: the first run only in the summary, the second as it was.
-        $folded = json_encode($this->sent[2]['body']['messages'], JSON_UNESCAPED_UNICODE);
-        $this->assertStringContainsString('Monday: all quiet.', $folded, 'the summary call reads the first run');
-        $this->assertStringNotContainsString('Tuesday: two refunds.', $folded, 'and not the last, which is sent as it was');
-        $third = json_encode($this->sent[3]['body']['messages'], JSON_UNESCAPED_UNICODE);
-        $this->assertStringContainsString('Monday was quiet.', $third);
+        // Assert — three calls, no summary call; the third sent neither earlier run
+        $this->assertCount(3, $this->sent);
+        $third = json_encode($this->sent[2]['body']['messages'], JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Anything new?', $third);
         $this->assertStringNotContainsString('Monday: all quiet.', $third);
-        $this->assertStringContainsString('Tuesday: two refunds.', $third);
-        $this->assertCount(4, $this->sent);
-        // And the whole conversation is still there to read, by a tool the run is offered.
+        $this->assertStringNotContainsString('Tuesday: two refunds.', $third);
+        $this->assertStringNotContainsString('Earlier in this conversation', $third);
+        // Every run in the one conversation.
         $conversationId = (int) $tasks->byId($made['routine_id'])['conversation_id'];
-        $this->assertStringContainsString('read them whole with read_conversation, conversation_id ' . $conversationId, $third);
-        $this->assertContains('read_conversation', array_column(array_column($this->sent[3]['body']['tools'], 'function'), 'name'));
+        $said = (new Conversations(new BaseAssistant()))->as(new Scope(7, null))->find($conversationId)['messages'];
+        $this->assertSame(['Monday: all quiet.', 'Tuesday: two refunds.', 'Wednesday: one refund.'],
+            array_values(array_column(array_filter($said, static fn (array $m): bool => $m['role'] === 'assistant'), 'content')));
+    }
+
+    /**
+     * FW-639: in the conversation a task's runs are answered into, the model is told the task's
+     * instruction, that a run is given it alone, and that a correction of what the runs give is a
+     * change to it — with the tool to make it at hand, not behind the tasks skill. A conversation
+     * without a task is told nothing of the kind.
+     */
+    #[DataProvider('databases')]
+    public function testATasksConversationIsToldThatACorrectionChangesItsInstruction(string $type, string $host, int $port): void
+    {
+        // Arrange — a run, then the person's correction in its conversation; and a conversation of its own
+        $this->connectDatabase($type, $host, $port);
+        $this->configure(['chat' => ['routine_notification' => CapturedNotice::class]]);
+        $this->answer([
+            [200, self::says('Greece: 43.')],
+            [200, self::says('Noted.')],
+            [200, self::says('Hello.')],
+        ]);
+        $tasks = $this->tasks();
+        $made  = $tasks->create(new Scope(7, null), ['kind' => 'ask', 'title' => 'Sales', 'prompt' => 'Sales by country, as a table', 'cadence' => 'daily', 'at' => '08:00']);
+        $this->due($made['routine_id']);
+        $tasks->runDue(time());
+        $conversationId = (int) $tasks->byId($made['routine_id'])['conversation_id'];
+        $chat = (new Conversations(new BaseAssistant()))->as(new Scope(7, null));
+
+        // Act
+        $chat->ask($conversationId, 'Add Cyprus too');
+        $chat->ask(null, 'Hi');
+
+        // Assert
+        $told = json_encode($this->sent[1]['body']['messages'], JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('[' . $made['routine_id'] . '] \"Sales\": Sales by country, as a table', $told);
+        $this->assertStringContainsString('A run is given its instruction alone', $told);
+        $this->assertContains('update_scheduled_task', array_column(array_column($this->sent[1]['body']['tools'], 'function'), 'name'));
+        $this->assertStringNotContainsString('A run is given its instruction alone', json_encode($this->sent[2]['body']['messages'], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * FW-639: an ask made while runs still read their conversation (`needs_rewrite`, set by the
+     * migration) has its prompt written again once, standing on its own, from the corrections made
+     * there, before its next run — which runs with it. Not again after that. A provider that fails
+     * the rewrite leaves it owed, and the run goes on with the prompt it has; a conversation no
+     * longer there has nothing to write from, and owes nothing.
+     */
+    #[DataProvider('databases')]
+    public function testAnAskMadeBeforeIsWrittenAgainOnceFromItsConversation(string $type, string $host, int $port): void
+    {
+        // Arrange — a run and a correction in its conversation; then marked as the migration marks it
+        $this->connectDatabase($type, $host, $port);
+        $this->configure(['chat' => ['routine_notification' => CapturedNotice::class]]);
+        $this->answer([
+            [200, self::says('Greece: 43.')],
+            [200, self::says('Noted, Cyprus too.')],
+            [400, ['error' => ['message' => 'bad request']]],
+            [200, self::says('Old prompt run.')],
+            [200, self::says('Sales by country, Greece and Cyprus, as a table')],
+            [200, self::says('Greece: 44, Cyprus: 3.')],
+            [200, self::says('Greece: 45, Cyprus: 4.')],
+            [200, self::says('Gone run.')],
+        ]);
+        $tasks = $this->tasks();
+        $scope = new Scope(7, null);
+        $made  = $tasks->create($scope, ['kind' => 'ask', 'title' => 'Sales', 'prompt' => 'Sales by country', 'cadence' => 'daily', 'at' => '08:00']);
+        $this->due($made['routine_id']);
+        $tasks->runDue(time());
+        $conversationId = (int) $tasks->byId($made['routine_id'])['conversation_id'];
+        (new Conversations(new BaseAssistant()))->as($scope)->ask($conversationId, 'Add Cyprus too');
+        $mark = fn () => $this->db->queryBuilder()->table('pramnos.ai_routines')->where('routine_id', $made['routine_id'])->update(['needs_rewrite' => true]);
+        $mark();
+        $run  = function () use ($tasks, $made): void {
+            $this->due($made['routine_id']);
+            $tasks->runDue(time());
+        };
+
+        // Act — the rewrite fails; then it is written; then a run with nothing owed
+        $run();
+        $failed = $tasks->byId($made['routine_id']);
+        $run();
+        $written = $tasks->byId($made['routine_id']);
+        $run();
+
+        // Assert
+        $this->assertTrue($failed['needs_rewrite'], 'still owed after the provider failed');
+        $this->assertStringContainsString('Sales by country', json_encode($this->sent[3]['body']['messages'], JSON_UNESCAPED_UNICODE), 'the run went on');
+        $rewrite = json_encode($this->sent[4]['body']['messages'], JSON_UNESCAPED_UNICODE);
+        $this->assertSame(Conversations::STANDALONE, $this->sent[4]['body']['messages'][0]['content'], 'asked to write the instruction again');
+        $this->assertStringContainsString('Add Cyprus too', $rewrite, 'written from the corrections');
+        $this->assertSame('Sales by country, Greece and Cyprus, as a table', $written['prompt']);
+        $this->assertFalse($written['needs_rewrite']);
+        $this->assertStringContainsString('Sales by country, Greece and Cyprus, as a table', json_encode($this->sent[5]['body']['messages'], JSON_UNESCAPED_UNICODE), 'the run had the new prompt');
+        $this->assertStringContainsString('Sales by country, Greece and Cyprus, as a table', json_encode($this->sent[6]['body']['messages'], JSON_UNESCAPED_UNICODE));
+        $this->assertCount(7, $this->sent, 'written once');
+
+        // Act — a conversation deleted: nothing to write from, nothing owed
+        $mark();
+        $this->db->queryBuilder()->table('assist.chat_messages')->where('conversation_id', $conversationId)->delete();
+        $this->db->queryBuilder()->table('assist.chat_conversations')->where('conversation_id', $conversationId)->delete();
+        $run();
+
+        // Assert
+        $this->assertFalse($tasks->byId($made['routine_id'])['needs_rewrite']);
+        $this->assertSame('Sales by country, Greece and Cyprus, as a table', $tasks->byId($made['routine_id'])['prompt']);
     }
 
     /**

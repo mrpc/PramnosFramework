@@ -27,9 +27,10 @@ $tasks->create($scope, ['kind' => 'reminder', 'title' => 'Invoice', 'prompt' => 
 $tasks->create($scope, ['title' => 'Board pack', 'prompt' => '…', 'cadence' => 'monthly_weekday', 'nth' => 2, 'day' => 2, 'at' => '09:00']);
 ```
 
-**Ask or report.** An ask is asked again *in the conversation it was asked in*, with what was said
-there ("send me this every day", "the table above, each Monday"), and its owner corrects it in the
-same place. A report stands on its own: a page for each run, which can be shared. The
+**Ask or report.** Both run with their prompt alone. They differ in where the result goes. An
+ask's runs are answered *into the conversation it was asked in* ("send me this every day", "the
+table above, each Monday"), and its owner corrects it there. A report stands on its own: a page for
+each run, which can be shared. The
 `schedule_task` tool describes the two this way, and tells the model to ask when it is not clear
 which one is wanted. `update($scope, $id, ['kind' => 'report', 'prompt' => …])` turns an ask into a
 report, and `['kind' => 'ask']` turns it back. A reminder is neither, and a shared report has
@@ -122,18 +123,39 @@ was built with.
    queues each one instead, and a worker runs it, so a report that reads for a minute holds up no
    other.
 
-**What a run is sent, and how long it may read.** An ask's conversation is folded before every
-run (see *A long conversation is summarised* in the Conversations guide): earlier runs go into the
-conversation's summary by one short call, and the run gets the summary, the last run as it was,
-and its own question. The summary names the conversation and `read_conversation`, so a run that
-needs an earlier run word for word reads the whole conversation. A run, ask or report, may take at least `Conversations::SCHEDULED_ROUNDS`
+**What a run is sent, and how long it may read.** A run of an ask is sent its prompt alone: not
+the conversation, its summary or the last run. Given those, a model copies the last run's layout
+and way of working, and the same prompt on the same data gives a different table each time, with
+right figures in wrong rows that no figures check can see. So the prompt carries everything the
+runs need: which figures, which period, the table with its columns and rows. `schedule_task` asks
+for a prompt that stands on its own. The answer is still written into the conversation, run after
+run.
+
+**A correction changes the prompt.** In a conversation that a task's runs are answered into, the
+model is told each task's id, title and prompt, and that a run is given the prompt alone
+(`Routines::inConversation()`). When the person corrects what the runs give ("add Cyprus", "without
+PRO-10", "a table, not a list"), the model calls `update_scheduled_task` with the whole prompt again,
+standing on its own and including the correction, and says in one sentence what changed. In that
+conversation the tool is offered at once, not behind the tasks skill. A question about a run ("why
+did it fall yesterday?") is answered in the conversation and changes nothing. When it is not clear
+which one it is, the model asks. The prompt as it stands is what the page's *Edit* shows.
+
+**An ask made before this rewrites its prompt once.** An ask that already had a conversation was
+corrected there, and its prompt does not say so. The migration `add_needs_rewrite_to_ai_routines`
+marks those (`needs_rewrite`). Before such a task's next run, the prompt is written again, standing
+on its own, from the conversation by one call (`Conversations::standalone()`,
+`Conversations::STANDALONE`), and the run uses it. The old and the new prompt go to
+`changelog_events` (`ai_routine`, `prompt.standalone`). A provider that fails leaves the rewrite
+owed, and the run goes on with the prompt it has. A task whose conversation is gone owes nothing.
+
+A run, ask or report, may take at least `Conversations::SCHEDULED_ROUNDS`
 (30) rounds, or `'llm' => ['chat' => ['scheduled_rounds' => …]]`, or the assistant's `rounds()`
 where that is more. Nobody is waiting on it, and the turn budget (`turn_budget`), not the round
 count, is what bounds its cost.
 
 **A run reads before it writes.** A run's first round must call a tool (`tool_choice: required`,
-through `Client::readingFirst()`), for an ask and for a report. Without it, a model with earlier
-runs in its conversation can write today's report from their figures and read nothing. A provider
+through `Client::readingFirst()`), for an ask and for a report. Without it, a model can write
+today's report from figures it already has and read nothing. A provider
 that refuses `required` is asked again free to choose.
 
 **A run shows no warning about its figures.** The figures check corrects a run as it corrects any

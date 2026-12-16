@@ -44,6 +44,12 @@ class Conversations
     /** Past this share of the window on the last answer, the conversation's older part is folded, however few its messages. */
     public const FULL = 0.6;
 
+    /** How a scheduled ask's instruction is written again from its conversation ({@see standalone()}). */
+    public const STANDALONE = 'You rewrite the instruction of a scheduled task. Each run of it is given the instruction alone, '
+        . 'never its conversation. Write it again so it stands on its own: everything the conversation settled — the corrections '
+        . 'the person made, which figures, which periods, which companies or groups, the layout, the tables with their columns '
+        . 'and rows — in it; nothing about the results of one run. Keep the person\'s language. Answer with the instruction alone.';
+
     /** How many rounds a scheduled run may take at least ({@see rounds()}). */
     public const SCHEDULED_ROUNDS = 30;
 
@@ -588,6 +594,12 @@ class Conversations
             foreach ($found['messages'] as $turn) {
                 $figures = is_array($turn['extra']['figures_read'] ?? null) ? $turn['extra']['figures_read'] : $figures;
             }
+            // A scheduled run is given its prompt alone: not the conversation, its summary or the
+            // last run. Copied from there, the last run's layout and way of working moved from run
+            // to run — the right figures in the wrong rows (FW-639). The answer is still written here.
+            if ($this->scheduled) {
+                [$history, $ids, $figures, $summary, $lastContext] = [[], [], [], '', 0];
+            }
         }
 
         // The model the person chose, checked again now; or, on Automatic, one among those they may
@@ -632,9 +644,7 @@ class Conversations
         $slice = !self::summarizes() || !$this->tracks();
         // Or by how full the last answer left the window: a few long messages fill it as surely as many.
         $window = (int) ($client->connection()->config()['context_window'] ?? 0);
-        // A scheduled run folds before every run: what it needs is its prompt and the last run, not
-        // every run so far sent again, crowding the window its own tool results need.
-        $full   = ($window > 0 && $lastContext > $window * self::FULL || $this->scheduled) && count($history) > 2;
+        $full   = $window > 0 && $lastContext > $window * self::FULL && count($history) > 2;
         if (!$slice && ($full || count($history) + 1 > $keep + max(2, intdiv($keep, 2)))) {
             // Too full: all but the last exchange; too many: all but the last turns().
             $cut = max($full ? count($history) - 2 : 0, count($history) + 1 - $keep);
@@ -710,7 +720,8 @@ class Conversations
             . ($summary === '' ? '' : "\n\nEarlier in this conversation, in short (those messages are not shown again"
                 // Where they can be read whole: read_conversation is offered wherever the memory's tools are.
                 . ($turn->shared() ? '' : '; read them whole with read_conversation, conversation_id ' . $conversationId . ', if the summary is not enough')
-                . "):\n" . $summary);
+                . "):\n" . $summary)
+            . ($this->scheduled || $turn->shared() || $conversationId === null ? '' : self::taskNote($routines->inConversation($this->scope, $conversationId)));
 
         $sent = $zones->messages($turn, $semi, $messages);
         $onText = !$tagged || $this->onText === null ? $this->onText : fn (string $soFar) => ($this->onText)(Ending::strip(Acts::strip(Mood::strip($soFar))));
@@ -897,6 +908,56 @@ class Conversations
         }
 
         return $conversationId;
+    }
+
+    /**
+     * What the model is told in a conversation that scheduled asks are answered into: each task's
+     * instruction, that a run is given it alone, and that a correction of what the runs give is a
+     * change to it (FW-639). Empty for a conversation without one.
+     *
+     * @param list<array<string, mixed>> $asks
+     */
+    private static function taskNote(array $asks): string
+    {
+        if ($asks === []) {
+            return '';
+        }
+        $lines = ['', 'The scheduled tasks this conversation receives the runs of (id, title, its instruction):'];
+        foreach ($asks as $task) {
+            $lines[] = '- [' . $task['routine_id'] . '] "' . $task['title'] . '": ' . $task['prompt'];
+        }
+        $lines[] = 'A run is given its instruction alone, never this conversation. When the person corrects what the runs give — '
+            . 'something added or left out, another layout, another period — that is a change to the instruction: call '
+            . 'update_scheduled_task with the whole prompt again, standing on its own, the correction in it, and say in one sentence '
+            . 'what changed. A question about a run — why a figure fell, what it means — is answered here and changes nothing. When '
+            . 'it is not clear which it is, ask.';
+
+        return "\n" . implode("\n", $lines);
+    }
+
+    /**
+     * A scheduled ask's instruction written again, standing on its own, from the conversation it was
+     * corrected in: what a run is given in place of that conversation (FW-639). Null when the model
+     * gave none, or there is nothing to read.
+     */
+    public function standalone(string $prompt, int $conversationId): ?string
+    {
+        $found = $this->scope === null ? null : $this->find($conversationId);
+        $said  = '';
+        foreach ($found['messages'] ?? [] as $message) {
+            $said .= "\n\n[" . $message['role'] . '] ' . mb_substr((string) $message['content'], 0, 4000);
+        }
+        if (trim($said) === '') {
+            return null;
+        }
+
+        $client = ($this->client ?? new Client($this->assistant->connection($this->scope)))
+            ->about(['purpose' => $this->scope->purpose()] + $this->scope->context() + $this->about);
+        $answer = $client->ask(self::STANDALONE, [['role' => 'user', 'content' => "The task's instruction now:\n" . $prompt
+            . "\n\nThe conversation its runs were answered and corrected in:" . mb_substr($said, -60000)]]);
+        $written = trim((string) ($answer['reply'] ?? ''));
+
+        return !empty($answer['ok']) && $written !== '' ? mb_substr($written, 0, self::CHARS) : null;
     }
 
     /**
@@ -1937,7 +1998,9 @@ class Conversations
                 // the tasks skill first: it reaches for set_busy instead and promises a reminder
                 // nothing sends.
                 // Nor "is my alarm set?" for it to list them.
-                $this->scope->space === Scope::CHAT ? ['schedule_task', 'list_scheduled_tasks'] : [])
+                // And in a conversation a task is answered into, its correction: not behind the skill (FW-639).
+                [...($this->scope->space === Scope::CHAT ? ['schedule_task', 'list_scheduled_tasks'] : []),
+                    ...($turn->conversationId !== null && $routines->inConversation($this->scope, $turn->conversationId) !== [] ? ['update_scheduled_task'] : [])])
                 // Kept with a conversation the person can open: a scheduled run has none yet.
                 // Saving a query, and running one, beside `sql` itself: not behind the skill.
                 + self::inSkill($artifacts->tools(), 'artifacts', ['save_artifact', 'save_query', 'run_query'])

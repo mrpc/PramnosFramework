@@ -122,6 +122,23 @@ class Routines
     }
 
     /**
+     * This person's scheduled asks answered into a conversation: what it tells the model to keep
+     * to, and to change on their word (FW-639).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function inConversation(Scope $scope, int $conversationId): array
+    {
+        $result = $scope->apply($this->table())->where('conversation_id', $conversationId)->where('kind', self::ASK)->orderBy('routine_id')->get();
+        $list   = [];
+        while (($row = $result->fetch()) !== null) {
+            $list[] = self::shape($row);
+        }
+
+        return $list;
+    }
+
+    /**
      * Schedule one. Returns the routine, or a sentence saying why not.
      *
      * @param array<string, mixed> $wanted title, prompt, cadence, at, day, timezone — or template
@@ -542,6 +559,9 @@ class Routines
             $assistant = $this->chat->assistant();
             // A conversation the run starts is called by the task, not by the run's question.
             $chat      = $this->chat->as($scope, true)->forTask((int) $routine['routine_id'])->titled((string) $routine['title']);
+            if ($routine['needs_rewrite'] && $policy->refusal($scope, (string) $routine['kind']) === null) {
+                $routine = $this->rewritten($routine, $chat);
+            }
             // The day as the owner reads it, not as UTC has it.
             $day       = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone($timezone))->format('l j F Y');
             $question  = 'Scheduled task "' . $routine['title'] . '", run on ' . $day . ": \n\n" . $routine['prompt'];
@@ -1166,8 +1186,10 @@ class Routines
 
         return [
             'schedule_task' => [
-                'description' => 'Schedule something for this person. kind "ask": this question asked again in this conversation, '
-                    . 'with what was said here — "send me this every day", "the table above, each Monday"; they correct it here. kind '
+                'description' => 'Schedule something for this person. kind "ask": this question asked again, answered into this '
+                    . 'conversation — "send me this every day", "the table above, each Monday"; a run is given its prompt alone, not '
+                    . 'this conversation, so the prompt says everything said here that it needs: which figures, which period, the '
+                    . 'table with its columns and rows. They correct it here, and each correction changes the prompt. kind '
                     . '"report": a report standing on its own, a page for each run that can be shared, written without a conversation '
                     . 'and changing nothing — "every Monday send the team the week\'s figures". When it is not clear which they want, ask. '
                     . 'kind "reminder": "remind me in an hour about X", "on Friday at 9 tell me to call Maria" — they are notified in '
@@ -1212,7 +1234,8 @@ class Routines
             ],
             'update_scheduled_task' => [
                 'description' => 'Change one of this person\'s scheduled tasks by id — its words, its time, how often, whether it is '
-                    . 'an ask or a report, or pause and resume it.',
+                    . 'an ask or a report, or pause and resume it. A new prompt is the whole of it, standing on its own: a run is '
+                    . 'given nothing else.',
                 'parameters'  => ['type' => 'object', 'properties' => [
                     'routine_id' => ['type' => 'integer'],
                     'kind'       => ['type' => 'string', 'enum' => [self::ASK, self::REPORT], 'description' => 'Turn an ask into a report or back. '
@@ -1436,6 +1459,29 @@ class Routines
         return $this->find($scope, $routineId) ?? [];
     }
 
+    /**
+     * An ask made when its runs still read their conversation, its prompt written again once,
+     * standing on its own, from the corrections made there (FW-639) — the old and the new prompt
+     * kept in `changelog_events`. Written, or with its conversation gone, it is not asked again;
+     * a provider that failed leaves it for the next run, which goes on with the prompt it has.
+     *
+     * @param array<string, mixed> $routine
+     * @return array<string, mixed> The routine, with the prompt it runs with
+     */
+    private function rewritten(array $routine, Conversations $chat): array
+    {
+        $prompt = $chat->standalone((string) $routine['prompt'], (int) $routine['conversation_id']);
+        if ($prompt === null && $chat->find((int) $routine['conversation_id']) !== null) {
+            return $routine;
+        }
+        $this->table()->where('routine_id', (int) $routine['routine_id'])->update(['needs_rewrite' => false] + ($prompt === null ? [] : ['prompt' => $prompt]));
+        if ($prompt !== null) {
+            \Pramnos\Changelog\ChangelogWriter::event('ai_routine', (int) $routine['routine_id'], 'prompt.standalone', ['before' => $routine['prompt'], 'after' => $prompt], by: 0);
+        }
+
+        return ['prompt' => $prompt ?? $routine['prompt'], 'needs_rewrite' => false] + $routine;
+    }
+
     /** @return array{content: string, at: string}|null The last answer a routine produced */
     private function latest(?int $conversationId): ?array
     {
@@ -1654,6 +1700,8 @@ class Routines
             'audience'        => self::audienceOf($f['audience'] ?? null),
             // Held for a run — queued or under way — until that run lets go of it.
             'running'         => ($f['locked_until'] ?? null) !== null && (int) self::utc((string) $f['locked_until']) > time(),
+            // An ask whose prompt is written again from its conversation before its next run (FW-639).
+            'needs_rewrite'   => in_array($f['needs_rewrite'] ?? false, [true, 't', 1, '1'], true),
         ];
     }
 
