@@ -455,4 +455,38 @@ class FiguresTest extends TestCase
         $this->assertSame([], $sum);
         $this->assertSame(['203,20'], $invented, 'a value no pair makes is still named');
     }
+
+    /**
+     * FW-642: a table's total row that its own rows do not add up to is named — 154 over rows of
+     * 138, 14 and 1 — even though the results bear it out as a sum of two figures (153 + 1): with
+     * many figures nearly any number is one. A group's total above its rows, a total below them,
+     * and a last total that is the groups' totals or every row are each held; the right table
+     * names nothing.
+     */
+    public function testATotalRowItsRowsDoNotAddUpToIsNamed(): void
+    {
+        // Arrange — the report's table: group totals above their rows, then the grand total
+        $result = json_encode(['parents' => ['count' => 153, 'amount' => 8747.85], 'package' => ['count' => 1, 'amount' => 145.0],
+            'rows' => [[138, 7900.0], [14, 702.85], [1, 145.0], [137, 5000.0], [1, 10.0], [66, 2000.0], [3, 90.0], [360, 0]]]);
+        $table = static fn (int $parents, string $amount, int $all): string => "| Ομάδα | Πληρωμές | Ποσό |\n|---|---|---|\n"
+            . "| **Γονείς** (σύνολο) | {$parents} | €{$amount} |\n| Premium | 138 | €7.900,00 |\n| Fast Track | 14 | €702,85 |\n| Πακέτο | 1 | €145,00 |\n"
+            . "| **Επαγγελματίες** (σύνολο) | 138 | €5.010,00 |\n| PRO | 137 | €5.000,00 |\n| PRO-10 | 1 | €10,00 |\n"
+            . "| **Διπλοί** (σύνολο) | 66 | €2.000,00 |\n| Annual | 66 | €2.000,00 |\n"
+            . "| **Ιδρύματα** (σύνολο) | 3 | €90,00 |\n| Basic | 3 | €90,00 |\n"
+            . "| **Άθροισμα όλων** | {$all} | |\n";
+
+        // Act
+        $wrong = Figures::untraced($table(154, '8.892,85', 360), [$result]);
+        $right = Figures::untraced($table(153, '8.747,85', 360), [$result]);
+        $below = Figures::untraced("| Χώρα | Πληρωμές |\n|---|---|\n| Ελλάδα | 138 |\n| Κύπρος | 15 |\n| Total | 153 |\n| Συνολικά | 152 |\n", [$result]);
+        $alone = Figures::untraced("| | Πληρωμές |\n|---|---|\n| Σύνολο | 153 |\n", [$result]);
+
+        // Assert
+        // The grand total, 360, is what every row adds up to: one way it groups its rows holds, so
+        // it is right — only the parents' total that counted the package twice is wrong.
+        $this->assertSame(['154', '8.892,85'], $wrong, 'the group total and its amount');
+        $this->assertSame([], $right);
+        $this->assertSame(['152'], $below, 'a total below its rows holds; a second one that does not is named');
+        $this->assertSame([], $alone, 'a total with no rows to total is not checked');
+    }
 }

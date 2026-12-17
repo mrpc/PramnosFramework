@@ -163,6 +163,13 @@ A conversation's message keeps `corrected: figures` for the review.
   ("4676,2111,658,...") is read the same way, one number at a time — left alone where every group
   after the first happens to be exactly 3 digits, since that is as honestly one large formatted
   number as it is a list.
+- A markdown table's total row ("Σύνολο", "Συνολικά", "Άθροισμα", "Total", "Sum") must add up to
+  the rows it totals, column by column, whatever the results hold: with many figures nearly any
+  number is the sum of two of them. It holds when it equals one way the table groups its rows: the
+  rows below it to the next total (a group's total above its rows), the rows above it from the
+  last total, and for the last total also the other totals or every row that is not a total. A
+  count must be exact, an amount within its rounding. A total with no rows to total is not
+  checked, and a percentage is no part of one.
 - A count and an amount said together are held to the same rows of a result. A sentence that
   lists several categories ("parents 18 / €667,10, professionals 25 / €506,00") is several pairs:
   a column said again starts the next one.

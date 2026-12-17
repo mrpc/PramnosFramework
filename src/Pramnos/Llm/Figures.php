@@ -151,6 +151,9 @@ final class Figures
             $out[] = trim($written);
         }
         array_push($out, ...self::inconsistentPairs($text, $rowGroups));
+        // A table's total row that its own rows do not add up to: named whatever the results hold,
+        // since nearly any number is the sum of two of many (FW-642).
+        array_push($out, ...self::totalRowsUntraced($text));
 
         // A failed join produces exactly this: a real, traced count or id, with a name
         // invented because the real one was never fetched. Only checked where the
@@ -295,6 +298,106 @@ final class Figures
         }
 
         return $totals;
+    }
+
+    /** A row that says it is a total, in English or Greek, read without accents ({@see stem()}). */
+    private const TOTAL_ROW = '~συνολ|αθροισμ|\btotals?\b|\bsum\b~u';
+
+    /**
+     * The numbers of each markdown table's total rows that the rows they total do not add up to,
+     * column by column — a check of the table against itself, needing nothing of the results.
+     *
+     * A total row is one that says so ("Σύνολο", "Συνολικά", "Άθροισμα", "Total", "Sum"). It holds
+     * when, in a column, it equals one of the ways a table groups its rows: those below it to the
+     * next total (a group's total above its rows), those above it from the last total (below its
+     * rows), and for the table's last total also the other totals, or every row that is not one.
+     * A total with no rows to total is not checked. A count must add up exactly; an amount within
+     * half a unit of its last decimal per row added.
+     *
+     * @return list<string> The numbers, as written
+     */
+    private static function totalRowsUntraced(string $text): array
+    {
+        $out = [];
+        foreach (self::tables($text) as $rows) {
+            $totals = array_keys(array_filter($rows, static fn (array $row): bool => $row['total']));
+            $last   = $totals === [] ? null : max($totals);
+            foreach ($totals as $t) {
+                $before = array_values(array_filter($totals, static fn (int $i): bool => $i < $t));
+                $after  = array_values(array_filter($totals, static fn (int $i): bool => $i > $t));
+                // range() counts down when the end is before the start: none, then.
+                $span   = static fn (int $from, int $to): array => $from > $to ? [] : range($from, $to);
+                $groups = [$span($t + 1, ($after[0] ?? count($rows)) - 1), $span(($before === [] ? -1 : end($before)) + 1, $t - 1)];
+                if ($t === $last) {
+                    $groups[] = $before;
+                    $groups[] = array_keys(array_filter($rows, static fn (array $row): bool => !$row['total']));
+                }
+                $groups = array_values(array_filter($groups));
+                foreach ($groups === [] ? [] : $rows[$t]['cells'] as $key => [$value, $decimals, $written]) {
+                    $holds = false;
+                    foreach ($groups as $group) {
+                        $sum   = 0.0;
+                        $round = 0.0;
+                        foreach ($group as $i) {
+                            $sum   += $rows[$i]['cells'][$key][0] ?? 0.0;
+                            // A count is exact; an amount may be off by its rounding, row by row.
+                            $places = max($decimals, $rows[$i]['cells'][$key][1] ?? 0);
+                            $round += $places === 0 ? 0.0 : 0.5 * 10 ** -$places;
+                        }
+                        $holds = $holds || abs($sum - $value) <= $round + 1e-9;
+                    }
+                    if (!$holds) {
+                        $out[] = $written;
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The markdown tables of a text, each the rows after its rule (`|---|`): whether the row says
+     * it is a total, and its numbers by place — the cell, and which number of the cell — each
+     * read as written. A percentage is no part of a total.
+     *
+     * @return list<list<array{total: bool, cells: array<string, array{0: float, 1: int, 2: string}>}>>
+     */
+    private static function tables(string $text): array
+    {
+        $tables = [];
+        $rows   = null;
+        foreach (preg_split('~\n~u', $text) ?: [] as $line) {
+            if (preg_match(self::TABLE_ROW, $line, $row) !== 1) {
+                if ($rows !== null && $rows !== []) {
+                    $tables[] = $rows;
+                }
+                $rows = null;
+                continue;
+            }
+            if (preg_match('~^[\s|:-]+$~', $row[1]) === 1) {
+                $rows = [];
+                continue;
+            }
+            if ($rows === null) {
+                // The heading, before the rule.
+                continue;
+            }
+            $cells = [];
+            foreach (explode('|', $row[1]) as $at => $cell) {
+                foreach (self::numbers($cell) as $n => [$readings, $written, $percent]) {
+                    if (!$percent && !self::isYear($written)) {
+                        $cells[$at . ':' . $n] = [$readings[0][0], $readings[0][1], trim($written)];
+                    }
+                }
+            }
+            $rows[] = ['total' => preg_match(self::TOTAL_ROW, self::stem((string) preg_replace('~[\d.,%€$£]+~u', ' ', $row[1]))) === 1, 'cells' => $cells];
+        }
+        if ($rows !== null && $rows !== []) {
+            $tables[] = $rows;
+        }
+
+        return $tables;
     }
 
     /**
