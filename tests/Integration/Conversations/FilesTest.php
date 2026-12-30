@@ -331,10 +331,12 @@ class FilesTest extends TestCase
     }
 
     /**
-     * A CSV is `text/plain` under finfo (FW-494, from a production 422 that refused one): both
-     * `text/plain` and `text/csv` must carry the `csv` extension, or every CSV is refused. A refusal
-     * names the extension and writes one warning line — user, conversation, mime, extension, size —
-     * so a future refusal can be told apart from a bug without reproducing it.
+     * A CSV is `text/plain` under finfo on some systems and `text/csv` on others — PHP 8.6's
+     * bundled magic database started recognising a comma-separated header row as `text/csv`,
+     * where 8.5's called the same bytes `text/plain` (FW-494, from a production 422 that refused
+     * one): both must carry the `csv` extension, or every CSV is refused. A refusal names the
+     * extension and writes one warning line — user, conversation, mime, extension, size — so a
+     * future refusal can be told apart from a bug without reproducing it.
      */
     #[DataProvider('databases')]
     public function testACsvIsAcceptedAndARefusalIsNamedAndLogged(string $type, string $host, int $port, string $user): void
@@ -348,7 +350,7 @@ class FilesTest extends TestCase
         $logFile = \Pramnos\Logs\Logger::logDirectory() . '/pramnosframework.log';
         @unlink($logFile);
 
-        // Act — a real finfo-detected CSV, as text/plain on this system
+        // Act — a real finfo-detected CSV, text/plain or text/csv depending on the PHP version
         $csv = Files::store($general, $eleni, $this->upload("name,age\nLela,30\n"), 'μισθοδοσία.csv');
         try {
             Files::store($general, $eleni, $this->upload('whatever'), 'σημείωση.rtx');
@@ -359,7 +361,11 @@ class FilesTest extends TestCase
         $logged = is_file($logFile) ? (string) file_get_contents($logFile) : '';
 
         // Assert
-        $this->assertSame('text/plain', Files::get($csv)['mime'], 'what finfo actually reports for a CSV');
+        $this->assertContains(
+            Files::get($csv)['mime'],
+            ['text/plain', 'text/csv'],
+            'what finfo actually reports for a CSV'
+        );
         $this->assertStringEndsWith('.csv', Files::get($csv)['path']);
         $this->assertStringContainsString('(.rtx)', $refused, 'the refusal names the extension');
         $this->assertStringContainsString('not sent here', $refused);
