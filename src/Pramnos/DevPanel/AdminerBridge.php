@@ -467,6 +467,15 @@ class AdminerBridge
          * INI setting is deprecated» on PHP 8.5 — from the restore, whenever the setting was
          * already off — which is the same class of leftover warning this comment is about, added
          * by the code that fixes it.
+         *
+         * `use_strict_mode => false` is here for the same reason, since PHP 8.6: strict mode used
+         * to protect only the cookie-reading path (`session_start()` resuming whatever id the
+         * request named), honouring an id `session_id()` set explicitly without question. PHP 8.6
+         * extended the same "was this id ever actually issued" check to that explicit call, so a
+         * cookie this repair has not touched before — the ordinary case, this *is* the repair —
+         * was silently handed a fresh random id instead of the one it came to fix. The regex above
+         * already is this repair's "is this a real session id" check, so strict mode has nothing
+         * left to add for this one call and option, scoped to it, turns it off.
          */
         $savedUseCookies = ini_get('session.use_cookies');
 
@@ -474,7 +483,7 @@ class AdminerBridge
             session_name(self::SESSION_NAME);
             session_id($cookie);
 
-            if (@session_start(['use_cookies' => false]) !== true) {
+            if (@session_start(['use_cookies' => false, 'use_strict_mode' => false]) !== true) {
                 return;
             }
 

@@ -272,7 +272,11 @@ class AdminerSessionRepairTest extends TestCase
 
         session_name(AdminerBridge::SESSION_NAME);
         session_id($id);
-        @session_start(['use_cookies' => false]);
+        // `use_strict_mode => false`: this id is fabricated by the test, not resumed from a real
+        // cookie, so PHP 8.6's stricter check on an explicit session_id() — "was this id ever
+        // actually issued" — would mint a random one instead and silently write $_SESSION under a
+        // filename this test never asks for. See the same option on AdminerBridge::repairSession().
+        @session_start(['use_cookies' => false, 'use_strict_mode' => false]);
         $_SESSION = $data;
         session_write_close();
 
@@ -286,7 +290,7 @@ class AdminerSessionRepairTest extends TestCase
     {
         session_name(AdminerBridge::SESSION_NAME);
         session_id($id);
-        @session_start(['use_cookies' => false]);
+        @session_start(['use_cookies' => false, 'use_strict_mode' => false]);
         $data = $_SESSION;
         session_write_close();
 

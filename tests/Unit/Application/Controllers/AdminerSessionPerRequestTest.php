@@ -84,13 +84,22 @@ class AdminerSessionPerRequestTest extends TestCase
         }
 
         session_name('PHPSESSID');
+
+        // Our session already exists on disk, exactly as "a signed-in visitor, mid-request"
+        // implies — matching Adminer's own file seeded two lines below. Without it, PHP 8.6's
+        // `session.use_strict_mode` treats the explicit id below as never issued and mints a
+        // random one instead of honouring it, which is not what a returning visitor's second
+        // request looks like and breaks every assertion in this file that depends on
+        // `self::OURS` actually being ours.
+        $path = (string) session_save_path();
+        $path = $path === '' ? sys_get_temp_dir() : $path;
+        file_put_contents($path . '/sess_' . self::OURS, '');
+
         @session_id(self::OURS);
         @session_start();
         $_SESSION = $ourSession + array('logged' => true, 'uid' => 2, 'token' => str_repeat('a', 64));
 
         // Adminer's own session, as a previous request left it
-        $path = (string) session_save_path();
-        $path = $path === '' ? sys_get_temp_dir() : $path;
         file_put_contents($path . '/sess_' . self::ADMINER, 'token|i:461520;');
 
         // Act — the route, then Adminer's bootstrap

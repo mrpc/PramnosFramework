@@ -582,6 +582,29 @@ class Adminer extends \Pramnos\Application\Controller
          */
         $_SESSION = array();
 
+        /*
+         * Strict mode, off for the rest of this request — not restored, and that is
+         * deliberate.
+         *
+         * The next line pins Adminer's session to the cookie's own id with an explicit
+         * `session_id()` call, for `session_start()` — Adminer's own, called deep inside its
+         * included bootstrap, not reachable to pass an options array to — to then resume. PHP
+         * 8.6 extended `session.use_strict_mode` to cover that explicit call too, where before it
+         * only judged ids arriving through the cookie-reading path: a *returning* Adminer visitor
+         * (the id's file already exists) is unaffected, but the first visit after this route — or
+         * after `AdminerBridge::repairSession()` touches a cookie for the first time — handed
+         * Adminer a fresh random id instead of the one `adminerSessionId()` validates with its own
+         * regex below, which is the only check this id needed.
+         *
+         * Restoring it once Adminer's bootstrap has run is not safe to attempt: by then its
+         * session is the active one, and `ini_set()` on a `session.*` key with a session active
+         * warns exactly the way the nearby `use_cookies` restore (in `AdminerBridge::repairSession()`)
+         * was written to avoid. Nothing later in this request starts a session under the
+         * assumption strict mode still applies, and the setting is per-request — the next request
+         * restores it from the configured default on its own.
+         */
+        ini_set('session.use_strict_mode', '0');
+
         // `@` because PHP warns if output has begun, and a warning here would be printed
         // above Adminer's page.
         @session_id($this->adminerSessionId($ours));
