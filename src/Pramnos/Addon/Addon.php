@@ -48,15 +48,10 @@ class Addon extends \Pramnos\Framework\Base
 
     /**
      * Class constructor
-     * @return Addon
      */
     public function __construct()
     {
-        if (is_numeric(substr($this->name, 0, 1))) {
-        } else {
-        }
         parent::__construct();
-        return $this;
     }
 
     /**
