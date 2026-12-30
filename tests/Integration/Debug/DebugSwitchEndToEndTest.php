@@ -118,8 +118,10 @@ class DebugSwitchEndToEndTest extends TestCase
                 try {
                     $this->renderLayout('overview', '<p>content</p>');
                 } finally {
-                    return (string) ob_get_clean();
+                    $output = ob_get_clean();
                 }
+
+                return (string) $output;
             }
         };
 
